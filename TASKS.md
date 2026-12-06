@@ -35,22 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T57. Release 1.0.2: Wi-Fi power saving off, `curve25519-dalek` 5.1.0 (M1)
-
-State (2026-12-06): started at the maintainer's word ("do 1.0.2 release now"). What it brings
-since 1.0.1: the `base` role turns Wi-Fi power saving off (T55, D31); `curve25519-dalek` 5.1.0 for
-RUSTSEC-2026-0620 (T56), in the agent and the north bridge's firmware. FIBER Setup 1.3.0, built
-and still a draft, names 1.0.1; naming 1.0.2 is FIBER Setup's next release.
-
-- [x] CI green on `main` (`87ad57c`, after T58's fix for a flake on `72470f7`)
-- [ ] The version commit: 1.0.2 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
-      green on it
-- [ ] The release workflow's dry run on it
-- [ ] Tagged `v1.0.2`; published, its files checked against `SHA256SUMS` and their attestations
-
-- Needs: T55, T56, T58 (CI flaked on Debian's daily timers).
-- Done when: release 1.0.2 is published and its files check out.
-
 ### T55. Wi-Fi power saving off (M1)
 
 State (2026-12-06): started at the maintainer's word (D31). The `base` role writes
@@ -2559,6 +2543,26 @@ The same job passed on the commits before. Blocks T57 (a release needs green CI)
       47617256988)
 
 - Done when: CI is green, and the footprint no longer counts what Debian's timers write.
+
+### T57. Release 1.0.2: Wi-Fi power saving off, `curve25519-dalek` 5.1.0 (M1)
+
+Done 2026-12-06: release 1.0.2 published (`cfc91ea`, tag `v1.0.2`). FIBER Setup still names 1.0.1
+(its 1.3.0 is a draft); T55's last step waits for a FIBER with 1.0.2.
+State (2026-12-06): started at the maintainer's word ("do 1.0.2 release now"). What it brings
+since 1.0.1: the `base` role turns Wi-Fi power saving off (T55, D31); `curve25519-dalek` 5.1.0 for
+RUSTSEC-2026-0620 (T56), in the agent and the north bridge's firmware. FIBER Setup 1.3.0, built
+and still a draft, names 1.0.1; naming 1.0.2 is FIBER Setup's next release.
+
+- [x] CI green on `main` (`87ad57c`, after T58's fix for a flake on `72470f7`)
+- [x] The version commit: 1.0.2 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it (`cfc91ea`, 47618250409)
+- [x] The release workflow's dry run on it (47618249451)
+- [x] Tagged `v1.0.2`; published, its files checked against `SHA256SUMS` and their attestations
+      (run 47625559307; immutable, latest; the image 653 437 136 bytes; the archive carries the
+      Wi-Fi setting and its footprint entry, `install.sh` names 1.0.2)
+
+- Needs: T55, T56, T58 (CI flaked on Debian's daily timers).
+- Done when: release 1.0.2 is published and its files check out.
 
 ## Decisions ahead
 
