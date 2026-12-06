@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T57 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T57, T60 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -34,24 +34,6 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
-
-### T60. Release 1.1.0: gateways on the network (M1)
-
-State (2026-12-06): started at the maintainer's word ("release new version"); 1.1.0 rather than
-1.0.3, the maintainer's choice, as it brings a feature. What it brings since 1.0.2: the Gateway
-Bridge on UDP 1700 with the `chirpstack` component (T59, D32), and the `protocol` field in
-`components.yaml`. FIBER Setup still names 1.0.1; its copy of `components.yaml` needs the field
-first (T12). The version commit is made and pushed (`just test` passed on it); next: its CI, then
-the dry run.
-
-- [x] CI green on `main` (`d4e8bca`, 47639312000)
-- [ ] The version commit: 1.1.0 in `agent/Cargo.toml` and the lock file, the docs' examples;
-      CI green on it
-- [ ] The release workflow's dry run on it
-- [ ] Tagged `v1.1.0`; published, its files checked against `SHA256SUMS` and their attestations
-
-- Needs: T59 (`07cee8d`).
-- Done when: release 1.1.0 is published and its files check out.
 
 ### T59. Gateways on the network: ChirpStack Gateway Bridge on UDP 1700 (M1)
 
@@ -76,9 +58,9 @@ accounted for, also after the uninstall) and the image test (the bridge off in t
 after the first start without a network). The image test needed a folder with the one new image:
 `build.sh` and `image-test` take the first file their pattern matches, and `dist/` and
 `target/image/` on this computer still hold older releases' files. Committed, CI green (`07cee8d`,
-47637916394). Left: a
-real gateway on a FIBER with a release that has this (the hand-installed bridge on
-`fiber-096101c7` is taken over by the role as it is: same package, its settings rewritten).
+47637916394); released in 1.1.0 (T60). Left: a real gateway on a FIBER with 1.1.0 (the
+hand-installed bridge on `fiber-096101c7` is taken over by the role as it is: same package, its
+settings rewritten).
 
 - [x] D32 answered (2026-12-06: always, with the component)
 - [x] The role: `chirpstack-gateway-bridge` from ChirpStack's source, off until ChirpStack's
@@ -2638,6 +2620,28 @@ and still a draft, names 1.0.1; naming 1.0.2 is FIBER Setup's next release.
 
 - Needs: T55, T56, T58 (CI flaked on Debian's daily timers).
 - Done when: release 1.0.2 is published and its files check out.
+
+### T60. Release 1.1.0: gateways on the network (M1)
+
+Done 2026-12-06: release 1.1.0 published (`f3342e2`, tag `v1.1.0`, run 47642090141; immutable,
+latest). FIBER Setup still names 1.0.1; it names 1.1.0 once its reader takes `protocol` (T12).
+State (2026-12-06): started at the maintainer's word ("release new version"); 1.1.0 rather than
+1.0.3, the maintainer's choice, as it brings a feature. What it brings since 1.0.2: the Gateway
+Bridge on UDP 1700 with the `chirpstack` component (T59, D32), and the `protocol` field in
+`components.yaml`. FIBER Setup still names 1.0.1; its copy of `components.yaml` needs the field
+first (T12).
+
+- [x] CI green on `main` (`d4e8bca`, 47639312000)
+- [x] The version commit: 1.1.0 in `agent/Cargo.toml` and the lock file, the docs' examples;
+      CI green on it (`f3342e2`, 47640700544)
+- [x] The release workflow's dry run on it: the release and the image built and tried
+      (47640706280)
+- [x] Tagged `v1.1.0`; published, its files checked against `SHA256SUMS` and their attestations
+      (run 47642090141; immutable, latest; the image 656 029 388 bytes; `install.sh` names 1.1.0
+      and the archive's sha256; the archive carries the bridge's template and port 1700)
+
+- Needs: T59 (`07cee8d`).
+- Done when: release 1.1.0 is published and its files check out.
 
 ## Decisions ahead
 
