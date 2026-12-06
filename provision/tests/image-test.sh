@@ -35,8 +35,8 @@ grep -q '"release"' /etc/fiber/image.json || fail "the mark has no release: $(ca
 [ ! -e /etc/fiber/platform.yaml ] || fail "the image has a platform.yaml"
 [ -z "$(ls -A /etc/fiber/secrets 2> /dev/null)" ] || fail "the image has secrets: $(ls /etc/fiber/secrets)"
 [ ! -e /var/lib/node-red/settings.js ] || fail "the image has Node-RED's settings.js"
-for unit in mosquitto nodered fiber-agent fiber-restart.path chirpstack-sqlite chirpstack-mqtt-forwarder \
-    redis-server; do
+for unit in mosquitto nodered fiber-agent fiber-restart.path chirpstack-sqlite chirpstack-gateway-bridge \
+    chirpstack-mqtt-forwarder redis-server; do
     state=$(systemctl is-enabled "$unit" 2> /dev/null || true)
     [ "$state" != enabled ] || fail "$unit is enabled in the image"
     ! systemctl is-active -q "$unit" || fail "$unit runs before the seed turned it on"
@@ -63,7 +63,7 @@ grep -q "It is installed already" /tmp/install.out || fail "the installer instal
 [ ! -e /boot/firmware/fiber-seed.yaml ] || fail "the seed is still there"
 
 say "3. Every component up"
-for unit in mosquitto nodered fiber-agent chirpstack-sqlite redis-server; do
+for unit in mosquitto nodered fiber-agent chirpstack-sqlite chirpstack-gateway-bridge redis-server; do
     systemctl is-active -q "$unit" || fail "$unit does not run: $(systemctl status "$unit" --no-pager | tail -5)"
 done
 fiber platform status > /tmp/status.out || fail "fiber platform status: $(cat /tmp/status.out)"

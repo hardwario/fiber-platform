@@ -1,7 +1,7 @@
 ---
-# ChirpStack with SQLite, Redis, the MQTT forwarder and the concentrator daemon for a RAK5146 card
-# (docs/provisioning.md). Nothing is started here: ChirpStack would answer with admin/admin until
-# its password is set (bootstrap).
+# ChirpStack with SQLite, Redis, the Gateway Bridge for gateways on the network, and the MQTT
+# forwarder and the concentrator daemon for a RAK5146 card (docs/provisioning.md). Nothing is
+# started here: ChirpStack would answer with admin/admin until its password is set (bootstrap).
 - name: ChirpStack's key (fingerprint E078226D4144665AD8793A601CE2AFD36DBCCA00)
   ansible.builtin.copy:
     src: chirpstack.asc
@@ -19,12 +19,12 @@
     components: main
     signed_by: /etc/apt/keyrings/fiber-chirpstack.asc
 
-- name: ChirpStack, its MQTT forwarder and Redis, none of them started
+- name: ChirpStack, its Gateway Bridge, its MQTT forwarder and Redis, none of them started
   ansible.builtin.include_role:
     name: common
     tasks_from: packages
   vars:
-    common_packages: [chirpstack-sqlite, chirpstack-mqtt-forwarder, redis-server]
+    common_packages: [chirpstack-sqlite, chirpstack-gateway-bridge, chirpstack-mqtt-forwarder, redis-server]
 
 - name: Whether ChirpStack's password is set
   ansible.builtin.stat:
@@ -40,6 +40,15 @@
     state: stopped
   when: not chirpstack_password_set.stat.exists
 
+# Its package's script enables it too (read in 4.1.2), also in the ready-made image, where the
+# component is off. It starts after ChirpStack (bootstrap).
+- name: The Gateway Bridge off until ChirpStack's password is set
+  ansible.builtin.systemd_service:
+    name: chirpstack-gateway-bridge
+    enabled: false
+    state: stopped
+  when: not chirpstack_password_set.stat.exists
+
 - name: ChirpStack's database directory
   ansible.builtin.file:
     path: /var/lib/chirpstack
@@ -47,6 +56,16 @@
     owner: chirpstack
     group: chirpstack
     mode: "0750"
+
+# The owner and the mode its package's script sets on every install and upgrade.
+- name: The Gateway Bridge's settings
+  ansible.builtin.template:
+    src: chirpstack-gateway-bridge.toml.j2
+    dest: /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml
+    owner: gatewaybridge
+    group: gatewaybridge
+    mode: "0640"
+  notify: Restart the Gateway Bridge
 
 - name: The MQTT forwarder's settings
   ansible.builtin.template:

@@ -60,4 +60,5 @@ paths:
   - {path: /etc/udev/rules.d/99-fiber-rak5146.rules, by: chirpstack}
   - {path: /etc/chirpstack/chirpstack.toml, by: chirpstack, kind: changed}
   - {path: /etc/chirpstack-mqtt-forwarder/chirpstack-mqtt-forwarder.toml, by: chirpstack, kind: changed}
+  - {path: /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml, by: chirpstack, kind: changed}
   - {path: /var/lib/chirpstack, by: chirpstack, kind: data}

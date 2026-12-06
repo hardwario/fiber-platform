@@ -35,6 +35,10 @@ PACKAGE_MADE = [
     "/var/lib/ucf/*",
     "/etc/ld.so.cache",
     "/usr/lib/python3/dist-packages/*.dist-info/*",
+    # The Gateway Bridge's postinst copies its unit into /lib/systemd/system (read in 4.1.2), and
+    # enabling it links its alias.
+    "/usr/lib/systemd/system/chirpstack-gateway-bridge.service",
+    "/etc/systemd/system/lora-gateway-bridge.service",
     # The services' own data.
     "/var/lib/redis", "/var/lib/redis/*",
     "/var/lib/mosquitto/*",

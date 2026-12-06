@@ -260,8 +260,8 @@ pub fn uninstall(paths: &Paths, yes: bool) -> Result<ExitCode> {
     let passwd = std::fs::read_to_string(paths.under("/etc/passwd")).unwrap_or_default();
     println!(
         "The packages from other sources are still installed. To take them off too, with their data:\n  \
-         sudo apt purge mosquitto mosquitto-clients nodejs chirpstack-sqlite chirpstack-mqtt-forwarder \
-         redis-server\n  sudo rm -rf{}{}",
+         sudo apt purge mosquitto mosquitto-clients nodejs chirpstack-sqlite chirpstack-gateway-bridge \
+         chirpstack-mqtt-forwarder redis-server\n  sudo rm -rf{}{}",
         kept.iter().map(|p| format!(" {p}")).collect::<String>(),
         users_left(&passwd)
             .iter()

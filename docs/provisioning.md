@@ -149,7 +149,7 @@ it.
 | `mosquitto` | The broker, loopback only | |
 | `agent` | The agent's service and settings | `base`, `mosquitto` |
 | `node-red` | Node.js, Node-RED, the dashboard, a starter flow | `mosquitto` |
-| `chirpstack` | ChirpStack, Redis, the concentrator daemon and the MQTT forwarder | `mosquitto` |
+| `chirpstack` | ChirpStack, Redis, the Gateway Bridge, the concentrator daemon and the MQTT forwarder | `mosquitto` |
 
 A database and charts (InfluxDB, Grafana) are left out for now (`TASKS.md`, D13).
 
@@ -231,13 +231,13 @@ it, 1883 does not answer. The dashboard's page has not been looked at in a brows
 
 ### ChirpStack
 
-The `chirpstack` role brings a LoRaWAN network server, and the gateway for a RAK5146 USB card in
-the mini-PCIe slot:
+The `chirpstack` role brings a LoRaWAN network server for gateways on the network, and the
+gateway for a RAK5146 USB card in the mini-PCIe slot:
 
 - **From ChirpStack's package source** (key vendored, fingerprint checked; the source is signed by
   the primary key, so the signing subkey that expired on 2025-12-21 does not matter):
-  `chirpstack-sqlite` and `chirpstack-mqtt-forwarder`; Redis from Debian, on loopback. Nothing
-  starts when it is installed.
+  `chirpstack-sqlite`, `chirpstack-gateway-bridge` and `chirpstack-mqtt-forwarder`; Redis from
+  Debian, on loopback. Nothing starts when it is installed.
 - **Never with admin/admin.** The package enables ChirpStack; the role turns it off again until
   the admin password is set. Before ChirpStack first starts, as the user `chirpstack`,
   `chirpstack set-password --email admin --password-file ...` takes the password typed into FIBER
@@ -254,6 +254,16 @@ the mini-PCIe slot:
   API and the web interface on port 8080, the region from `lorawan.region`, device events on the
   local broker in JSON. The region's own file (`region_eu868.toml`) stays as the package has it:
   it has the eight EU 868 channels and listens on MQTT under `eu868/`.
+- **Gateways on the network** reach ChirpStack through the Gateway Bridge, on UDP port 1700 for
+  the Semtech UDP packet forwarder (a MikroTik, most other gateways), whenever the component is on
+  (D32). Its settings (`/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml`) send what
+  it hears to the local broker under the region's prefix (`eu868/gateway/<id>/...`), where
+  ChirpStack listens; the package's own topics have no prefix, and ChirpStack would never see
+  them. Its package enables it on install, so the role turns it off until ChirpStack's password is
+  set, and starts it after ChirpStack. ChirpStack takes frames only from a gateway added to it
+  (`allow_unknown_gateways` is false): point the gateway at the FIBER's address, ports 1700 up and
+  down, and add its Gateway ID in ChirpStack. The protocol has no login, so anyone on the network
+  can send frames under a Gateway ID they know.
 - **The concentrator daemon** (`chirpstack-concentratord-sx1302`, a tarball checked by its
   sha256) goes to `/opt/fiber/concentratord/<version>/`, with `/etc/fiber/concentratord.toml`
   (`rak_5146`, `USB`, `/dev/rak5146`, its sockets in `/run/fiber-concentratord/`) and our own
@@ -265,7 +275,10 @@ the mini-PCIe slot:
   not this card alone.
 
 Tested in the converge test, without a card. On a FIBER without a card (2026-11-19): it runs
-once its password is long enough (T36); not with a card.
+once its password is long enough (T36); not with a card. The Gateway Bridge: in the converge test,
+and on a FIBER where it was installed by hand with the same settings (2026-12-06), each time with
+a gateway made up for the test, whose frame ChirpStack took and then refused as unknown (T59). Not
+with a real gateway yet.
 
 ### The agent
 
@@ -306,7 +319,7 @@ Third-party repositories are written in deb822 form with a vendored armored key
 | Mosquitto | Debian: `mosquitto`, `mosquitto-clients` 2.0.21 | With no listener configured it serves port 1883 on loopback only, anonymously, which is the default wanted. `mqtt.lan: true` adds port 1884 with a login (`per_listener_settings true` must come first in the file). One drop-in in `/etc/mosquitto/conf.d`. |
 | Node.js | NodeSource: `https://deb.nodesource.com/node_24.x`, suite `nodistro`. Key `https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key`, fingerprint `6F71F525282841EEDAF851B42F59B5F99B1BE0B4` | Debian's Node.js 20 is too old for Node-RED 5. An apt preference keeps `nodejs` on NodeSource. |
 | Node-RED | `npm install -g --omit=dev node-red@<pinned>` (5.0.10, the newest on 2026-11-17; it asks for Node.js 22.9 or newer, and brings `bcryptjs` 3.0.3). The dashboard: `@flowfuse/node-red-dashboard` 1.34.1 (2026-10-27, the newest that was at least 14 days old on 2026-11-18; it asks for Node-RED 3 or newer) | The installer script the old FIBER documentation names is gone (its URL returns 404), and its successor is not idempotent. Own `nodered.service` as a system user `nodered`, port 1880, `adminAuth` written before the first start, a starter flow copied only if none exists. |
-| ChirpStack | `https://artifacts.chirpstack.io/packages/4.x/deb`. Key `https://artifacts.chirpstack.io/packages/chirpstack.key`, fingerprint `E078226D4144665AD8793A601CE2AFD36DBCCA00`. Packages `chirpstack-sqlite`, `chirpstack-mqtt-forwarder`; Debian `redis-server` | **The package starts on install, on `0.0.0.0:8080` with admin/admin.** Install it with `policy_rc_d: 101`, then `set-password --password-file` and `create-api-key` before the first start. The repository keeps one version per package, so pin the major only. A region file is mandatory. The unit is `chirpstack-sqlite.service`, and since 4.20.0 the package replaces the placeholder API secret with a random one on install (both read from the package, 2026-11-17). |
+| ChirpStack | `https://artifacts.chirpstack.io/packages/4.x/deb`. Key `https://artifacts.chirpstack.io/packages/chirpstack.key`, fingerprint `E078226D4144665AD8793A601CE2AFD36DBCCA00`. Packages `chirpstack-sqlite`, `chirpstack-gateway-bridge`, `chirpstack-mqtt-forwarder`; Debian `redis-server` | **The package starts on install, on `0.0.0.0:8080` with admin/admin.** Install it with `policy_rc_d: 101`, then `set-password --password-file` and `create-api-key` before the first start. The repository keeps one version per package, so pin the major only. A region file is mandatory. The unit is `chirpstack-sqlite.service`, and since 4.20.0 the package replaces the placeholder API secret with a random one on install (both read from the package, 2026-11-17). The Gateway Bridge (4.1.2): its `postinst` creates the user `gatewaybridge`, copies its unit into `/lib/systemd/system` and enables it, and starts it only on an upgrade; its settings file is a conffile, which `postinst` sets to `gatewaybridge` and 0640 each time; its default topics have no region prefix (read from the package, 2026-12-06). |
 | Concentrator daemon | Tarball `chirpstack-concentratord-sx1302_4.7.1_linux_arm64.tar.gz` from `artifacts.chirpstack.io/downloads`, sha256 `328faf7e6fe6fcc9f5a50f8368fd520807ac2939214c607593318e017e857345` | Model `rak_5146`, flag `USB`. Always installed with `chirpstack`, started by a udev rule when the card (USB `0483:5740`) appears: the card can show up long after boot. |
 | Ansible | Debian: `ansible-core` 2.19 and `python3-debian`, installed with `--no-install-recommends` | Without that flag apt also installs the `ansible` collection bundle (205 MB). `python3-debian` is what the deb822 module needs. |
 
@@ -499,9 +512,10 @@ image installs from the package sources as they are on the day of its first star
   `current` and `/usr/local/bin/fiber`, and the release's own `install.sh` in
   `/opt/fiber/install.sh` (stamped, as on the release page).
 - **Every component's install step:** its packages (Mosquitto; Node.js, Node-RED and the dashboard;
-  ChirpStack, Redis, the concentrator daemon and the MQTT forwarder; Ansible), its files, the
-  `config.txt` block and the overlay. **Nothing turned on:** every service a component brings is
-  turned off, and nothing runs at the first start that the seed does not turn on.
+  ChirpStack, Redis, the Gateway Bridge, the concentrator daemon and the MQTT forwarder; Ansible),
+  its files, the `config.txt` block and the overlay. **Nothing turned on:** every service a
+  component brings is turned off, and nothing runs at the first start that the seed does not turn
+  on.
 - **The mark:** `/etc/fiber/image.json`, with the release's version and the base's name.
 - **The first start's two jobs:** `/etc/machine-id` is empty, so the first start is no first boot
   to systemd. A first boot would apply systemd's presets, which enable every unit no preset names:

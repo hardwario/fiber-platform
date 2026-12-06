@@ -35,6 +35,59 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T59. Gateways on the network: ChirpStack Gateway Bridge on UDP 1700 (M1)
+
+State (2026-12-06): started at the maintainer's word, after a MikroTik LoRaWAN gateway could not
+reach ChirpStack on a FIBER (`fiber-096101c7`, release 1.0.2). Found there: nothing listens on UDP
+1700; ChirpStack 4 takes gateways only over MQTT (`eu868/gateway/+/event/+`), and the platform
+brings a bridge only for the RAK5146 card (the concentrator daemon and the MQTT forwarder, started
+by udev). Steps to install the Gateway Bridge by hand on that FIBER, as a test, were given to the
+maintainer; we did not run them. Read in its package (4.1.2, arm64, from ChirpStack's source the
+FIBER already has): its `postinst` creates the user `gatewaybridge`, copies its unit into
+`/lib/systemd/system` and enables it, but starts it only on an upgrade; its settings file is a
+conffile, set to `gatewaybridge` and 0640 by `postinst`; its default topics have no region prefix.
+D32 answered: the bridge runs whenever ChirpStack does, no setting. The maintainer installed it
+by hand on that FIBER (step 1, the settings as in the role's template); a gateway made up on the
+computer (`provision/tests/udp-gateway.py`) reached ChirpStack there through it: "Message received
+from gateway ... topic=eu868/gateway/<id>/event/up", then "Getting gateway meta-data failed ...
+Object does not exist" (not added). Written: the role, `components.yaml` (`protocol: udp`, read by
+`catalog.rs`), the footprint and its test, the uninstall's purge line, `docs/provisioning.md`, the
+README, the converge and image tests. Checked on the computer: `just lint-ansible`, `just check`,
+the converge test (9a: the made-up gateway's frame reached ChirpStack; the footprint: 0 paths not
+accounted for, also after the uninstall) and the image test (the bridge off in the image, running
+after the first start without a network). The image test needed a folder with the one new image:
+`build.sh` and `image-test` take the first file their pattern matches, and `dist/` and
+`target/image/` on this computer still hold older releases' files. Committed and pushed at the
+maintainer's word; next: CI. Left: a
+real gateway on a FIBER with a release that has this (the hand-installed bridge on
+`fiber-096101c7` is taken over by the role as it is: same package, its settings rewritten).
+
+- [x] D32 answered (2026-12-06: always, with the component)
+- [x] The role: `chirpstack-gateway-bridge` from ChirpStack's source, off until ChirpStack's
+      password is set (its package enables it on install, also in the image); its settings
+      (Semtech UDP on `0.0.0.0:1700`, the local broker, the topics under the region's prefix,
+      `gatewaybridge` and 0640 as its package sets them); started after ChirpStack in the
+      bootstrap; stopped in `disable`
+- [x] `provision/components.yaml`: the service, port 1700 over UDP (a `protocol` field, read by
+      `agent/src/platform/catalog.rs`), the size; `provision/footprint.yaml` and the footprint
+      test (the unit its package's script copies, and its alias)
+- [x] `docs/provisioning.md`, and wherever the ports are named (the README)
+- [x] The converge test: the bridge runs, starts with the FIBER and listens on UDP 1700; a frame
+      from a made-up gateway reaches ChirpStack on `eu868/gateway/<id>/event/up`; a second apply
+      changes nothing; `disable` stops it. Passed on the computer (2026-12-06)
+- [x] The image test: it is not enabled in the image, and runs after the first start. Passed on
+      the computer (2026-12-06)
+- [x] `just lint-ansible`, the converge test, `just check` (2026-12-06)
+- [ ] Committed, CI green
+- [x] FIBER Setup's side goes to T12: its next copy of `components.yaml` has `protocol: udp`,
+      which its reader (`deny_unknown_fields`) refuses until it knows the field
+- [ ] On a FIBER: the MikroTik gateway, pointed at the FIBER's address and added in ChirpStack,
+      shows uplinks
+
+- Needs: T9; D32 (2026-12-06).
+- Done when: the converge test holds the steps above, and on a FIBER a gateway pointed at its
+  address on UDP 1700 (its Gateway ID added in ChirpStack) shows uplinks.
+
 ### T55. Wi-Fi power saving off (M1)
 
 State (2026-12-06): started at the maintainer's word (D31). The `base` role writes
@@ -315,6 +368,10 @@ In `../fiber-setup`. The one place where a user makes the choice.
 - [x] With nothing ticked no script and no seed are written, as today
 - [x] Its README: the FIBER software is this platform, with its components, the one password
       and what was tried. "About 10 minutes" stays until the bench shows the time (the last step)
+- [ ] With the next copy of `components.yaml` (T59): `Port` in `fiber-setup-core` takes
+      `protocol` (`tcp` when it is not there, or `udp`); the test that every port open to the
+      network has a link in `LINKS` leaves out port 1700, which is for gateways and has no page;
+      the Done step may say where a gateway is pointed (the FIBER's address, UDP 1700)
 - [ ] On a FIBER: every box ticked; the same with NTP blocked; with the Ethernet cable plugged
       in only later; with the power cut in the middle of the installation; with a RAK5146 card
       and with the LTE modem in the slot; and on a module with 1 GB of RAM, with the time, the
@@ -2569,6 +2626,21 @@ and still a draft, names 1.0.1; naming 1.0.2 is FIBER Setup's next release.
 None open.
 
 ## Decisions done
+
+- **D32. Does the FIBER take LoRaWAN gateways from the network without being asked?** (T59) The
+  Gateway Bridge listens on UDP 1700 for Semtech UDP packet forwarders (a MikroTik, most other
+  gateways). The protocol has no login: anyone on the network can send frames under any Gateway
+  ID. ChirpStack takes frames only from gateways added to it (`allow_unknown_gateways = false`),
+  and a device's frames are checked with its own keys, so a stranger can at most send noise, or
+  pose as a gateway whose ID they know and draw its downlinks away. Choices:
+  1. **(Recommended)** Always, with the `chirpstack` component: a gateway pointed at the FIBER's
+     address works once its ID is added in ChirpStack, as ChirpStack's web interface on port 8080
+     is open to the network already.
+  2. Behind a setting, `lorawan.udp: false` to begin with, as `mqtt.lan`: one more step (edit
+     `platform.yaml`, apply), and FIBER Setup would need a box for it.
+  3. Behind a setting that is on to begin with: it can be closed, but it is one more setting for
+     little.
+  **Answered (2026-12-06):** always, with the `chirpstack` component (choice 1). Done in T59.
 
 - **D31. Wi-Fi power saving on a FIBER?** Off: the `base` role turns it off (the maintainer,
   2026-12-06), without measuring first ("just change it"): on PoE or mains the power it saves

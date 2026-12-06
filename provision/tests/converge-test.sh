@@ -17,8 +17,9 @@
 #      nothing; only the expected ports listen; then the agent through Mosquitto against a
 #      simulated south bridge, with the board's commands, and its last will
 #   9. ChirpStack: at no moment does its API answer to admin/admin; the seed's login works; Redis
-#      on loopback; the API key kept; the concentrator daemon and its udev rule there; a second
-#      apply changes nothing
+#      on loopback; the API key kept; the concentrator daemon and its udev rule there; a gateway
+#      made up here reaches it through the Gateway Bridge on UDP 1700; a second apply changes
+#      nothing
 #  10. the agent's service with the base, against the simulated south bridge and a made-up
 #      1-Wire tree: it runs as the user fiber-agent without capabilities, holds the port, feeds its
 #      watchdog, shows a thermometer, its failing and its going, takes a message and a
@@ -309,6 +310,24 @@ grep -q '^eyJ' /etc/fiber/secrets/chirpstack-api-key || fail "the API key is not
 [ -f /etc/udev/rules.d/99-fiber-rak5146.rules ] || fail "the udev rule for the card is not there"
 ! systemctl is-enabled --quiet chirpstack-mqtt-forwarder || fail "the forwarder starts without the card"
 
+say "9a. A gateway on the network reaches ChirpStack through the Gateway Bridge, on UDP 1700"
+systemctl is-active --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge does not run"
+systemctl is-enabled --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge does not start with the FIBER"
+udp_listening() { ss -lunH | awk '{print $4}' | grep -qE '^(0\.0\.0\.0|\*|\[::\]):1700$'; }
+wait_for 10 udp_listening || fail "the Gateway Bridge does not listen on UDP 1700 for the network"
+# A gateway made up here sends a frame until ChirpStack has it, under the region's prefix. Then
+# ChirpStack refuses the gateway, which it does not know (seen on a FIBER: "Getting gateway
+# meta-data failed ... Object does not exist").
+since=$(date '+%Y-%m-%d %H:%M:%S')
+gateway_heard() {
+    [ "$(python3 /tests/udp-gateway.py 127.0.0.1 1700 0f1be00000000001)" = ok ] || return 1
+    sleep 1
+    journalctl -u chirpstack-sqlite --since "$since" --no-pager |
+        grep -q 'Message received from gateway .*topic=eu868/gateway/0f1be00000000001/event/up'
+}
+wait_for 20 gateway_heard ||
+    fail "ChirpStack did not get the gateway's frame: $(journalctl -u chirpstack-gateway-bridge --since "$since" --no-pager)"
+
 say "9b. Apply again: nothing changes"
 fiber platform apply | tee /tmp/apply.out
 grep -q '^chirpstack: up, nothing changed$' /tmp/apply.out || fail "the second apply changed ChirpStack"
@@ -508,6 +527,8 @@ say "Turning ChirpStack, Node-RED and Mosquitto off stops them, and keeps their 
 fiber platform disable chirpstack node-red mosquitto
 expect 0 fiber platform apply
 ! systemctl is-active --quiet chirpstack-sqlite || fail "ChirpStack still runs"
+! systemctl is-active --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge still runs"
+! systemctl is-enabled --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge still starts with the FIBER"
 ! systemctl is-active --quiet redis-server || fail "Redis still runs"
 expect 0 fiber platform apply
 ! systemctl is-active --quiet mosquitto || fail "Mosquitto still runs"

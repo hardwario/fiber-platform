@@ -140,3 +140,9 @@
     name: chirpstack-sqlite
     state: started
     enabled: true
+
+- name: The Gateway Bridge runs, and starts with the FIBER
+  ansible.builtin.systemd_service:
+    name: chirpstack-gateway-bridge
+    state: started
+    enabled: true

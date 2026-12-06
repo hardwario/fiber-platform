@@ -1,6 +1,6 @@
 ---
-# Turned off: ChirpStack, the forwarder, the concentrator daemon and Redis stopped and not started
-# again. The database, the settings, the secrets and the key stay.
+# Turned off: ChirpStack, the Gateway Bridge, the forwarder, the concentrator daemon and Redis
+# stopped and not started again. The database, the settings, the secrets and the key stay.
 - name: The installed packages
   ansible.builtin.package_facts:
 
@@ -9,7 +9,7 @@
     name: "{{ item }}"
     state: stopped
     enabled: false
-  loop: [chirpstack-sqlite, chirpstack-mqtt-forwarder, redis-server]
+  loop: [chirpstack-sqlite, chirpstack-gateway-bridge, chirpstack-mqtt-forwarder, redis-server]
   when: item in ansible_facts.packages
 
 - name: Whether the concentrator daemon's service is there

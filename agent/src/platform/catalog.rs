@@ -68,6 +68,8 @@ struct Port {
     port: u16,
     listen: Listen,
     #[serde(default)]
+    protocol: Protocol,
+    #[serde(default)]
     when: Option<String>,
 }
 
@@ -77,6 +79,15 @@ struct Port {
 enum Listen {
     Loopback,
     Network,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+#[allow(dead_code)]
+enum Protocol {
+    #[default]
+    Tcp,
+    Udp,
 }
 
 #[derive(Deserialize)]

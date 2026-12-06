@@ -1,0 +1,20 @@
+# Written by the FIBER platform (the chirpstack role): LoRaWAN gateways on the network, with the
+# Semtech UDP packet forwarder on port 1700, to the local broker under the region's topic prefix,
+# which is what ChirpStack's region file listens to (D32). ChirpStack takes frames only from the
+# gateways added to it.
+
+[backend]
+  type = "semtech_udp"
+  [backend.semtech_udp]
+    udp_bind = "0.0.0.0:1700"
+
+[integration]
+  marshaler = "protobuf"
+  [integration.mqtt]
+    event_topic_template = "{{ fiber.settings.lorawan.region }}/gateway/{% raw %}{{ .GatewayID }}/event/{{ .EventType }}{% endraw %}"
+    state_topic_template = "{{ fiber.settings.lorawan.region }}/gateway/{% raw %}{{ .GatewayID }}/state/{{ .StateType }}{% endraw %}"
+    command_topic_template = "{{ fiber.settings.lorawan.region }}/gateway/{% raw %}{{ .GatewayID }}/command/#{% endraw %}"
+    [integration.mqtt.auth]
+      type = "generic"
+      [integration.mqtt.auth.generic]
+        server = "tcp://127.0.0.1:1883"
