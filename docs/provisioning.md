@@ -399,7 +399,7 @@ builds it twice and compares.
   "commit": "370c2ae...",
   "files": {"bin/fiber": "...", "provision/components.yaml": "..."},
   "schema": 1,
-  "version": "1.0.1"
+  "version": "1.0.2"
 }
 ```
 
