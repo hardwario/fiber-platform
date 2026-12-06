@@ -35,22 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T56. RUSTSEC-2026-0620: `curve25519-dalek` 5.0.0 (M5)
-
-State (2026-12-06): CI's `cargo audit` failed on `33cdfc3` with RUSTSEC-2026-0620 (2026-11-29):
-`curve25519-dalek` 5.0.0, a wrong result of scalar multiplication in its AVX-512 backend, fixed in
-5.1.0. It comes through TOWER's pinned `tower-net` and `x25519-dalek` 3.0.0 (the pairing's X25519).
-The FIBER (arm64) and the north bridge (Cortex-M4) have no AVX-512, so neither ever ran that
-backend; the gate fails all the same. The locks move, not the TOWER pin.
-
-- [x] 5.1.0 in every lock that has 5.0.0: the root, `firmware/north`, `hil/radio-spike`
-      (each its version and checksum, nothing else moved)
-- [x] The tests that hold the pin (`crates/tower-air`, the agent), the north bridge's build,
-      `cargo audit` clean, `just check` (2026-12-06: passed, 258 tests, every lock clean)
-- [ ] Committed, CI green
-
-- Done when: `cargo audit` is clean of it, and CI passes.
-
 ### T55. Wi-Fi power saving off (M1)
 
 State (2026-12-06): started at the maintainer's word (D31). The `base` role writes
@@ -2527,6 +2511,23 @@ release workflow running (45200521519). FIBER Setup's texts and README now say t
 
 - Needs: T32's fix (`8accd35`).
 - Done when: release 1.0.1 is published with the fixed image, and FIBER Setup names it.
+
+### T56. RUSTSEC-2026-0620: `curve25519-dalek` 5.0.0 (M5)
+
+Done 2026-12-06: `0219a2a`, CI green (47614216386), `cargo audit` clean of it.
+State (2026-12-06): CI's `cargo audit` failed on `33cdfc3` with RUSTSEC-2026-0620 (2026-11-29):
+`curve25519-dalek` 5.0.0, a wrong result of scalar multiplication in its AVX-512 backend, fixed in
+5.1.0. It comes through TOWER's pinned `tower-net` and `x25519-dalek` 3.0.0 (the pairing's X25519).
+The FIBER (arm64) and the north bridge (Cortex-M4) have no AVX-512, so neither ever ran that
+backend; the gate fails all the same. The locks move, not the TOWER pin.
+
+- [x] 5.1.0 in every lock that has 5.0.0: the root, `firmware/north`, `hil/radio-spike`
+      (each its version and checksum, nothing else moved)
+- [x] The tests that hold the pin (`crates/tower-air`, the agent), the north bridge's build,
+      `cargo audit` clean, `just check` (2026-12-06: passed, 258 tests, every lock clean)
+- [x] Committed, CI green (`0219a2a`, run 47614216386)
+
+- Done when: `cargo audit` is clean of it, and CI passes.
 
 ## Decisions ahead
 
