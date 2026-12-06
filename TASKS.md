@@ -35,6 +35,24 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T60. Release 1.1.0: gateways on the network (M1)
+
+State (2026-12-06): started at the maintainer's word ("release new version"); 1.1.0 rather than
+1.0.3, the maintainer's choice, as it brings a feature. What it brings since 1.0.2: the Gateway
+Bridge on UDP 1700 with the `chirpstack` component (T59, D32), and the `protocol` field in
+`components.yaml`. FIBER Setup still names 1.0.1; its copy of `components.yaml` needs the field
+first (T12). The version commit is made and pushed (`just test` passed on it); next: its CI, then
+the dry run.
+
+- [x] CI green on `main` (`d4e8bca`, 47639312000)
+- [ ] The version commit: 1.1.0 in `agent/Cargo.toml` and the lock file, the docs' examples;
+      CI green on it
+- [ ] The release workflow's dry run on it
+- [ ] Tagged `v1.1.0`; published, its files checked against `SHA256SUMS` and their attestations
+
+- Needs: T59 (`07cee8d`).
+- Done when: release 1.1.0 is published and its files check out.
+
 ### T59. Gateways on the network: ChirpStack Gateway Bridge on UDP 1700 (M1)
 
 State (2026-12-06): started at the maintainer's word, after a MikroTik LoRaWAN gateway could not
