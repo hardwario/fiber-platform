@@ -47,7 +47,8 @@ for byte, in both (the fixtures stay); `cmdline.txt` differs only in the disk ID
 `b14ff1ba` now), which nothing pins (FIBER Setup keeps the image's); the root partition is 32 MB
 larger; two new device trees for other boards. On the computer, with release 1.1.0: the image
 built on it (658 MB) and its first start passed (host keys, the root grown, every component up,
-no network); `just check` passes. Committed and pushed; next: CI, then release 1.1.1.
+no network); `just check` passes. Committed, CI green (`dd89511`, 47656402765). Release 1.1.1:
+the version commit pushed; next: its CI and the dry run.
 
 - [x] The new base: its sha256 from Raspberry Pi's `.sha256` and the download; its `config.txt`
       compared with `provision/tests/fixtures/config.txt.stock` (the image itself this time, not
@@ -58,7 +59,7 @@ no network); `just check` passes. Committed and pushed; next: CI, then release 1
 - [x] The image built and its first start tried on the computer (`just image`, `just
       image-test`, each from a folder with only the new files); the converge test if the
       fixtures moved (they did not); `just check` (2026-12-06)
-- [ ] Committed, CI green
+- [x] Committed, CI green (`dd89511`, 47656402765)
 - [ ] Release 1.1.1, as T60: the version commit, CI, the dry run, the tag, the files checked
 - [ ] FIBER Setup names 1.1.1 (its catalog, its text "on Raspberry Pi OS Lite of ...")
 
