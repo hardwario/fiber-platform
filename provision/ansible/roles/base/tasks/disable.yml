@@ -1,6 +1,6 @@
 ---
-# Turned off: the block, the overlay and the module file go; the copy of the original config.txt
-# and the groups stay.
+# Turned off: the block, the overlay, the module file and the Wi-Fi setting go; the copy of the
+# original config.txt and the groups stay. Wi-Fi power saving comes back with the next activation.
 - name: Whether there is a config.txt
   ansible.builtin.stat:
     path: "{{ fiber.paths.boot }}/config.txt"
@@ -36,4 +36,9 @@
 - name: The i2c-dev module no longer loaded by the platform
   ansible.builtin.file:
     path: /etc/modules-load.d/fiber.conf
+    state: absent
+
+- name: Wi-Fi power saving no longer turned off by the platform
+  ansible.builtin.file:
+    path: /etc/NetworkManager/conf.d/fiber-wifi.conf
     state: absent

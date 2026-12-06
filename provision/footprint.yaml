@@ -27,6 +27,7 @@ paths:
   - {path: /boot/firmware/overlays/fiber-ds2482.dtbo, by: base}
   - {path: /boot/firmware/config.txt.fiber-original, by: base, kind: data}
   - {path: /etc/modules-load.d/fiber.conf, by: base}
+  - {path: /etc/NetworkManager/conf.d/fiber-wifi.conf, by: base}
 
   # mosquitto
   - {path: /etc/mosquitto/conf.d/fiber.conf, by: mosquitto}

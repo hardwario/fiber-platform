@@ -145,7 +145,7 @@ it.
 
 | Id | What it installs | Requires |
 |---|---|---|
-| `base` | The `config.txt` block below, the DS2482 overlay, the `i2c-dev` module, groups | |
+| `base` | The `config.txt` block below, the DS2482 overlay, the `i2c-dev` module, groups, Wi-Fi power saving off | |
 | `mosquitto` | The broker, loopback only | |
 | `agent` | The agent's service and settings | `base`, `mosquitto` |
 | `node-red` | Node.js, Node-RED, the dashboard, a starter flow | `mosquitto` |
@@ -362,8 +362,12 @@ What the role does:
 - **A changed `config.txt` or overlay ends the apply with "restart needed"** (exit status 10).
 - It writes `/etc/modules-load.d/fiber.conf` (`i2c-dev`) and makes the groups `gpio`, `i2c` and
   `spi`.
-- **Turned off,** it takes the block, the overlay and the module file away again (a restart is
-  needed then too), and keeps the copy and the groups.
+- **Wi-Fi power saving off** (D31): `/etc/NetworkManager/conf.d/fiber-wifi.conf`
+  (`wifi.powersave = 2`) for every activation, and on a FIBER being applied `iw dev wlan0 set
+  power_save off` at once, which keeps the link. A Raspberry Pi's Wi-Fi dozes and is slow to
+  answer from outside; a FIBER runs on PoE or mains.
+- **Turned off,** it takes the block, the overlay, the module file and the Wi-Fi setting away
+  again (a restart is needed then too), and keeps the copy and the groups.
 
 The converge test runs it on a real FAT filesystem: the stock `config.txt` of the image FIBER
 Setup pins becomes the expected file byte for byte (`provision/tests/fixtures/`), a second

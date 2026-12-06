@@ -35,6 +35,25 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T55. Wi-Fi power saving off (M1)
+
+State (2026-12-06): started at the maintainer's word (D31). The `base` role writes
+`/etc/NetworkManager/conf.d/fiber-wifi.conf` (`wifi.powersave = 2`, for the next activation) and,
+on a FIBER being applied (not in the image's chroot), turns it off at once with `iw` where there
+is a `wlan0`, without dropping the link. `just lint-ansible` and the converge test pass on the
+computer (its container has no NetworkManager, so the file itself is written only on Raspberry
+Pi OS: in the ready-made image and on a FIBER). Next: CI, then a FIBER with the next release.
+
+- [x] The role: the file in `install.yml` (only where NetworkManager is), the `iw` step guarded;
+      `disable.yml` takes the file away
+- [x] `provision/footprint.yaml` and `docs/provisioning.md` (the `base` role's list)
+- [ ] `just lint-ansible`, the converge test, `just check`; committed, CI green
+- [ ] On a FIBER, with the next release: `iw dev wlan0 get power_save` says off after an apply and
+      after a restart
+
+- Needs: D31 (2026-12-06).
+- Done when: a FIBER on Wi-Fi has power saving off after an apply and after a restart.
+
 ### T2. Bench checks on a FIBER (M0)
 
 State (2026-11-19): everything that needs no eyes, ears or hands is answered, on one unit; what is
@@ -831,7 +850,7 @@ makes moving the pin a procedure and not an adventure.
       hundred ms apart. D30: fixed in the firmware (T53), then tried again. Then both nodes, 20 clicks: all at the first try (0.07
       and 0.08 s); a `set` to node B both ways
 - [ ] A replay sent on air, if a radio that can send a captured frame turns up
-- [ ] The 24-hour run, with what it found. 18 hours at the maintainer's word (2026-11-23: "should
+- [x] The 24-hour run, with what it found. 18 hours at the maintainer's word (2026-11-23: "should
       be enough instead of 24 h"). Started 2026-11-23 at 22:25 on `fiber-dc9cb4a8` (1.0.1,
       gateway `0x11398c09`): `hil/tower_bench.py soak fiber@10.0.0.108 /dev/cu.usbserial-1120
       /dev/cu.usbserial-1140 --hours 18 --every 60`, under `caffeinate -i`, its log in
@@ -851,7 +870,23 @@ makes moving the pin a procedure and not an adventure.
       once and then removed the FIBER's file, so a blip at the end would have lost it all; now the
       last fetch tries for up to 10 minutes and the file stays if it fails), the same nodes and FIBER,
       `--hours 9 --every 60 --events target/bench/soak-2026-11-24-events.log`, its progress in
-      `target/bench/soak-2026-11-24.log`, the events on the FIBER in `/tmp/tower-bench-*.log`
+      `target/bench/soak-2026-11-24.log`, the events on the FIBER in `/tmp/tower-bench-*.log`.
+      On the way: from 09:24 to 10:55 every fetch failed (the first SSH after 10 quiet minutes;
+      the progress line's next SSH, 5 s later, got through: D31), and at 11:05 the fetch took up
+      every event of those 90 minutes. Both Core Modules unplugged by the maintainer for a moment
+      at about 11:51: each node's count started again at 1, its counter moved on, and its first
+      click after it was taken at once. At 11:46: 85 clicks and 85 events of each node.
+      **The result (ended 17:54):** no event lost. Node B (`0xc58d0464`): 268 clicks, 268 events,
+      266 at the first try (99.3 %), usually 0.06 s after the click, two second tries (0.43 and
+      0.37 s). Node A (`0xdf438142`): 268 clicks, 268 events, 259 at the first try (96.6 %),
+      usually 0.04 s, nine second tries (0.19 to 0.45 s), most of them in the afternoon. No gap
+      in either count; the only restarts were the unplugging. The script says FAILED, by M5's
+      99 % at the first try, for node A alone, though A had the stronger signal (-57 to -67 dBm,
+      B -68 to -83 dBm). 12 fetches failed (Wi-Fi), every event taken up later; no click unsent;
+      the recorder and its file gone from the FIBER at the end. The FIBER up since 2026-11-23
+      22:16, the agent never restarted (`NRestarts=0`), the north bridge on 1.0.1's image
+      throughout. Left for M5: why node A needs a second try about 3 times in 100 (its own
+      receiver, the acknowledgement's timing, or the air), and its 99 %
 - [ ] The procedure used once, for real, on the next move of the pin
 
 - Needs: T26.
@@ -2479,21 +2514,18 @@ release workflow running (45200521519). FIBER Setup's texts and README now say t
 
 ## Decisions ahead
 
-- **D31. Wi-Fi power saving on a FIBER?** (T27) On 2026-11-24 the bench FIBER on Wi-Fi was out of
-  reach from the computer for seconds to more than a minute at a time ("No route to host", an SSH
-  session reset), while its own log showed no disconnect; pinging it steadily lost nothing.
-  Raspberry Pi OS leaves the Wi-Fi chip's power saving on (`Power save: on`), which is known to make
-  a Raspberry Pi slow to answer from outside; the access point is also on 5 GHz channel 56, a radar
-  channel it must leave now and then. Not yet told apart. Choices:
-  1. **(Recommended)** The `base` role turns Wi-Fi power saving off
-     (`/etc/NetworkManager/conf.d/fiber-wifi.conf`, `wifi.powersave = 2`), on the footprint list; a
-     FIBER is mains-powered or on PoE, so the power it saves matters little. Tried on the bench
-     first: a night with pings and SSH every minute, power saving on and then off.
-  2. Leave Raspberry Pi OS's default, and say in the docs that a FIBER on Wi-Fi can be slow to
-     reach.
-  3. Decide later.
+None open.
 
 ## Decisions done
+
+- **D31. Wi-Fi power saving on a FIBER?** Off: the `base` role turns it off (the maintainer,
+  2026-12-06), without measuring first ("just change it"): on PoE or mains the power it saves
+  hardly matters, whatever the cause of the outages. Seen on 2026-11-24: the bench FIBER on Wi-Fi
+  out of reach from the computer for moments ("No route to host"; the first SSH after 10 quiet
+  minutes failing, the next one 5 s later getting through) while its own log showed no
+  disconnect; Raspberry Pi OS leaves power saving on, and the access point is on a radar
+  channel (56), so the cause is not settled. Not chosen: leaving the default and saying so in the
+  docs. Done in T55.
 
 - **D30. What may happen to a node's messages while another node pairs?** Nothing: the north
   bridge keeps serving the other nodes during a pairing (the maintainer, 2026-11-23). Seen on the
