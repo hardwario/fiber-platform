@@ -57,8 +57,8 @@ the converge test (9a: the made-up gateway's frame reached ChirpStack; the footp
 accounted for, also after the uninstall) and the image test (the bridge off in the image, running
 after the first start without a network). The image test needed a folder with the one new image:
 `build.sh` and `image-test` take the first file their pattern matches, and `dist/` and
-`target/image/` on this computer still hold older releases' files. Committed and pushed at the
-maintainer's word; next: CI. Left: a
+`target/image/` on this computer still hold older releases' files. Committed, CI green (`07cee8d`,
+47637916394). Left: a
 real gateway on a FIBER with a release that has this (the hand-installed bridge on
 `fiber-096101c7` is taken over by the role as it is: same package, its settings rewritten).
 
@@ -78,7 +78,7 @@ real gateway on a FIBER with a release that has this (the hand-installed bridge 
 - [x] The image test: it is not enabled in the image, and runs after the first start. Passed on
       the computer (2026-12-06)
 - [x] `just lint-ansible`, the converge test, `just check` (2026-12-06)
-- [ ] Committed, CI green
+- [x] Committed, CI green (`07cee8d`, 47637916394)
 - [x] FIBER Setup's side goes to T12: its next copy of `components.yaml` has `protocol: udp`,
       which its reader (`deny_unknown_fields`) refuses until it knows the field
 - [ ] On a FIBER: the MikroTik gateway, pointed at the FIBER's address and added in ChirpStack,
