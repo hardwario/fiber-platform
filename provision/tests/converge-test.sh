@@ -57,10 +57,13 @@ wait_for() {
 }
 
 # Every path on the system but those that change on their own, sorted (the footprint test).
+# Debian's daily timers (dpkg-db-backup, apt-daily) write /var/backups and /var/lib/apt's
+# daily_lock and periodic when they fire during a run (CI at 06:08 UTC, 2026-12-06).
 snapshot() {
     find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/tmp \
         -o -path /var/cache -o -path /var/lib/apt/lists -o -path /var/log -o -path /dist -o -path /tests \
-        -o -path /srv -o -path /root -o -path /boot/firmware \) -prune -o -print | sort
+        -o -path /srv -o -path /root -o -path /boot/firmware -o -path /var/backups \
+        -o -path /var/lib/apt/daily_lock -o -path /var/lib/apt/periodic \) -prune -o -print | sort
 }
 
 VERSION=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' /dist/install.sh)
