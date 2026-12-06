@@ -506,8 +506,9 @@ image installs from the package sources as they are on the day of its first star
 
 **What is in it:**
 
-- **The base:** the Raspberry Pi OS Lite (64-bit) that FIBER Setup pins (2026-10-06, Debian 13
-  trixie), checked by its sha256 before anything is done with it.
+- **The base:** Raspberry Pi OS Lite (64-bit) of 2026-12-05 (Debian 13 trixie; 2026-10-06 up to
+  release 1.1.0), named in `provision/image/base.env` and checked by its sha256 before anything
+  is done with it.
 - **The release,** unpacked in `/opt/fiber/releases/<version>` as the installer unpacks it, with
   `current` and `/usr/local/bin/fiber`, and the release's own `install.sh` in
   `/opt/fiber/install.sh` (stamped, as on the release page).

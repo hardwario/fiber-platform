@@ -477,7 +477,7 @@ belongs to one FIBER (`/etc/fiber/secrets`, `/etc/fiber/platform.yaml`, the last
 platform's log). `provision/image/build.sh` runs it in the image's chroot; it needs root.
 
 ```
-# fiber platform image --base raspios-lite-arm64-2026-10-06
+# fiber platform image --base raspios-lite-arm64-2026-12-05
 common: up, 3 changes
 base: in the image, 4 changes
 mosquitto: in the image, 6 changes

@@ -35,6 +35,36 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T61. The base: Raspberry Pi OS Lite of 2026-12-05 (M1)
+
+State (2026-12-06): started at the maintainer's word ("upgrade raspberry pi os": the pinned base,
+not the running FIBERs). The ready-made image and FIBER Setup stand on Raspberry Pi OS Lite of
+2026-10-06. Raspberry Pi published 2026-11-30 (kernel 6.18.60, PolicyKit rules tightened) and,
+since 2026-12-01 ("changes to how the image is built"), an image nearly every day; the newest,
+and Raspberry Pi Imager's, is 2026-12-05 (kernel 6.18.65 since 12-02, `rpi-eeprom` 28.41, routine
+package updates). Read from the two images' boot partitions: `config.txt` is the fixture's, byte
+for byte, in both (the fixtures stay); `cmdline.txt` differs only in the disk ID (`27b94958` then,
+`b14ff1ba` now), which nothing pins (FIBER Setup keeps the image's); the root partition is 32 MB
+larger; two new device trees for other boards. On the computer, with release 1.1.0: the image
+built on it (658 MB) and its first start passed (host keys, the root grown, every component up,
+no network); `just check` passes. Committed and pushed; next: CI, then release 1.1.1.
+
+- [x] The new base: its sha256 from Raspberry Pi's `.sha256` and the download; its `config.txt`
+      compared with `provision/tests/fixtures/config.txt.stock` (the image itself this time, not
+      `pi-gen`); the fixtures moved if it differs (sha256 `995fcc1c...`, 562 MB; the same
+      `config.txt`)
+- [x] `provision/image/base.env`; the documents that name the base (`docs/provisioning.md`,
+      `docs/cli.md`, the fixtures' README)
+- [x] The image built and its first start tried on the computer (`just image`, `just
+      image-test`, each from a folder with only the new files); the converge test if the
+      fixtures moved (they did not); `just check` (2026-12-06)
+- [ ] Committed, CI green
+- [ ] Release 1.1.1, as T60: the version commit, CI, the dry run, the tag, the files checked
+- [ ] FIBER Setup names 1.1.1 (its catalog, its text "on Raspberry Pi OS Lite of ...")
+
+- Done when: release 1.1.1's image stands on Raspberry Pi OS Lite of 2026-12-05, and FIBER Setup
+  names it.
+
 ### T59. Gateways on the network: ChirpStack Gateway Bridge on UDP 1700 (M1)
 
 State (2026-12-06): started at the maintainer's word, after a MikroTik LoRaWAN gateway could not
@@ -368,10 +398,10 @@ In `../fiber-setup`. The one place where a user makes the choice.
 - [x] With nothing ticked no script and no seed are written, as today
 - [x] Its README: the FIBER software is this platform, with its components, the one password
       and what was tried. "About 10 minutes" stays until the bench shows the time (the last step)
-- [ ] With the next copy of `components.yaml` (T59): `Port` in `fiber-setup-core` takes
-      `protocol` (`tcp` when it is not there, or `udp`); the test that every port open to the
-      network has a link in `LINKS` leaves out port 1700, which is for gateways and has no page;
-      the Done step may say where a gateway is pointed (the FIBER's address, UDP 1700)
+- [x] With the next copy of `components.yaml` (T59): `Port` in `fiber-setup-core` takes
+      `protocol` (`tcp` when it is not there, or `udp`); port 1700 has its own entry in `LINKS`,
+      and the last step shows where a gateway is pointed (FIBER Setup's `110e472`, which pins
+      1.1.0, 2026-12-06)
 - [ ] On a FIBER: every box ticked; the same with NTP blocked; with the Ethernet cable plugged
       in only later; with the power cut in the middle of the installation; with a RAK5146 card
       and with the LTE modem in the slot; and on a module with 1 GB of RAM, with the time, the
@@ -2624,7 +2654,7 @@ and still a draft, names 1.0.1; naming 1.0.2 is FIBER Setup's next release.
 ### T60. Release 1.1.0: gateways on the network (M1)
 
 Done 2026-12-06: release 1.1.0 published (`f3342e2`, tag `v1.1.0`, run 47642090141; immutable,
-latest). FIBER Setup still names 1.0.1; it names 1.1.0 once its reader takes `protocol` (T12).
+latest). FIBER Setup names it since its `110e472` (its reader takes `protocol`, T12).
 State (2026-12-06): started at the maintainer's word ("release new version"); 1.1.0 rather than
 1.0.3, the maintainer's choice, as it brings a feature. What it brings since 1.0.2: the Gateway
 Bridge on UDP 1700 with the `chirpstack` component (T59, D32), and the `protocol` field in
