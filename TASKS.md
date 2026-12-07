@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T57, T60 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T57, T60, T61 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -34,37 +34,6 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
-
-### T61. The base: Raspberry Pi OS Lite of 2026-12-05 (M1)
-
-State (2026-12-06): started at the maintainer's word ("upgrade raspberry pi os": the pinned base,
-not the running FIBERs). The ready-made image and FIBER Setup stand on Raspberry Pi OS Lite of
-2026-10-06. Raspberry Pi published 2026-11-30 (kernel 6.18.60, PolicyKit rules tightened) and,
-since 2026-12-01 ("changes to how the image is built"), an image nearly every day; the newest,
-and Raspberry Pi Imager's, is 2026-12-05 (kernel 6.18.65 since 12-02, `rpi-eeprom` 28.41, routine
-package updates). Read from the two images' boot partitions: `config.txt` is the fixture's, byte
-for byte, in both (the fixtures stay); `cmdline.txt` differs only in the disk ID (`27b94958` then,
-`b14ff1ba` now), which nothing pins (FIBER Setup keeps the image's); the root partition is 32 MB
-larger; two new device trees for other boards. On the computer, with release 1.1.0: the image
-built on it (658 MB) and its first start passed (host keys, the root grown, every component up,
-no network); `just check` passes. Committed, CI green (`dd89511`, 47656402765). Release 1.1.1:
-the version commit pushed; next: its CI and the dry run.
-
-- [x] The new base: its sha256 from Raspberry Pi's `.sha256` and the download; its `config.txt`
-      compared with `provision/tests/fixtures/config.txt.stock` (the image itself this time, not
-      `pi-gen`); the fixtures moved if it differs (sha256 `995fcc1c...`, 562 MB; the same
-      `config.txt`)
-- [x] `provision/image/base.env`; the documents that name the base (`docs/provisioning.md`,
-      `docs/cli.md`, the fixtures' README)
-- [x] The image built and its first start tried on the computer (`just image`, `just
-      image-test`, each from a folder with only the new files); the converge test if the
-      fixtures moved (they did not); `just check` (2026-12-06)
-- [x] Committed, CI green (`dd89511`, 47656402765)
-- [ ] Release 1.1.1, as T60: the version commit, CI, the dry run, the tag, the files checked
-- [ ] FIBER Setup names 1.1.1 (its catalog, its text "on Raspberry Pi OS Lite of ...")
-
-- Done when: release 1.1.1's image stands on Raspberry Pi OS Lite of 2026-12-05, and FIBER Setup
-  names it.
 
 ### T59. Gateways on the network: ChirpStack Gateway Bridge on UDP 1700 (M1)
 
@@ -2673,6 +2642,46 @@ first (T12).
 
 - Needs: T59 (`07cee8d`).
 - Done when: release 1.1.0 is published and its files check out.
+
+### T61. The base: Raspberry Pi OS Lite of 2026-12-05 (M1)
+
+Done 2026-12-07: release 1.1.1 published (`22ec1ea`, tag `v1.1.1`, run 47670234853; immutable,
+latest), its image built on Raspberry Pi OS Lite of 2026-12-05. FIBER Setup names it since its
+`9c468f3` (CI green, 47762513039); its users get it with FIBER Setup's next release.
+State (2026-12-06): started at the maintainer's word ("upgrade raspberry pi os": the pinned base,
+not the running FIBERs). The ready-made image and FIBER Setup stand on Raspberry Pi OS Lite of
+2026-10-06. Raspberry Pi published 2026-11-30 (kernel 6.18.60, PolicyKit rules tightened) and,
+since 2026-12-01 ("changes to how the image is built"), an image nearly every day; the newest,
+and Raspberry Pi Imager's, is 2026-12-05 (kernel 6.18.65 since 12-02, `rpi-eeprom` 28.41, routine
+package updates). Read from the two images' boot partitions: `config.txt` is the fixture's, byte
+for byte, in both (the fixtures stay); `cmdline.txt` differs only in the disk ID (`27b94958` then,
+`b14ff1ba` now), which nothing pins (FIBER Setup keeps the image's); the root partition is 32 MB
+larger; two new device trees for other boards. On the computer, with release 1.1.0: the image
+built on it (658 MB) and its first start passed (host keys, the root grown, every component up,
+no network); `just check` passes. Committed, CI green (`dd89511`, 47656402765). Release 1.1.1:
+the version commit `22ec1ea`, its CI (47658014215) and the dry run (47658015090) green; tagged
+`v1.1.1`; published; FIBER Setup names it.
+
+- [x] The new base: its sha256 from Raspberry Pi's `.sha256` and the download; its `config.txt`
+      compared with `provision/tests/fixtures/config.txt.stock` (the image itself this time, not
+      `pi-gen`); the fixtures moved if it differs (sha256 `995fcc1c...`, 562 MB; the same
+      `config.txt`)
+- [x] `provision/image/base.env`; the documents that name the base (`docs/provisioning.md`,
+      `docs/cli.md`, the fixtures' README)
+- [x] The image built and its first start tried on the computer (`just image`, `just
+      image-test`, each from a folder with only the new files); the converge test if the
+      fixtures moved (they did not); `just check` (2026-12-06)
+- [x] Committed, CI green (`dd89511`, 47656402765)
+- [x] Release 1.1.1, as T60: the version commit, CI, the dry run, the tag, the files checked
+      (run 47670234853; immutable, latest; the image 659 137 712 bytes, 3.60 GB unpacked, its
+      partition table the new base's disk ID; the archive and `install.sh` checked here against
+      `SHA256SUMS` and their attestations; the image by GitHub's digest of the asset, the same as
+      `SHA256SUMS`, and its attestation, as the download here broke off on a slow network)
+- [x] FIBER Setup names 1.1.1 (its catalog, its preview, its text "on Raspberry Pi OS Lite of
+      2026-12-05", the screenshots; `9c468f3`, CI green, 47762513039)
+
+- Done when: release 1.1.1's image stands on Raspberry Pi OS Lite of 2026-12-05, and FIBER Setup
+  names it.
 
 ## Decisions ahead
 
