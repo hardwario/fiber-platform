@@ -35,30 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T62. The two repositories on GitHub: description, topics, README (M7)
-
-State (2026-12-07): started at the maintainer's word ("ensure via gh cli that both ... repos have
-good repo description, tags, and coherent README.md": `fiber-platform` and `fiber-setup`). Found:
-`fiber-platform` has no description and no topics; its README says "Not released yet" (1.1.1 is
-out) and that the first start fetches the release (the ready-made image carries it, D28), and
-lists as untried what the bench saw on 2026-11-23 (T54: FIBER Setup's first start with the
-platform, the ready-made image). `fiber-setup` has a description and 18 topics, but the
-description says it writes Raspberry Pi OS (it writes the platform's ready-made image), and its
-README lists the ready-made image and the first start with the platform as untried while it gives
-their measured times. Done here: both READMEs (what the bench saw, from T12, T27, T32, T54; the
-platform's also its releases and the ready-made image in "How it works"); the descriptions and
-topics set with `gh repo edit` (the platform 20 topics, FIBER Setup 19). Next: commit, push, CI.
-
-- [x] `fiber-platform`'s README: where it stands (released, what the bench saw, what is untried),
-      how it works with the ready-made image, the releases, the long line under "Building from
-      source"
-- [x] `fiber-setup`'s README: what has been tried
-- [x] The descriptions and topics, with `gh repo edit` (2026-12-07)
-- [ ] Committed, pushed, CI green in both
-
-- Done when: both repositories on GitHub have a description and topics that say what they hold,
-  and READMEs that agree with each other, with `TASKS.md` and with the releases.
-
 ### T59. Gateways on the network: ChirpStack Gateway Bridge on UDP 1700 (M1)
 
 State (2026-12-06): started at the maintainer's word, after a MikroTik LoRaWAN gateway could not
@@ -2706,6 +2682,35 @@ the version commit `22ec1ea`, its CI (47658014215) and the dry run (47658015090)
 
 - Done when: release 1.1.1's image stands on Raspberry Pi OS Lite of 2026-12-05, and FIBER Setup
   names it.
+
+### T62. The two repositories on GitHub: description, topics, README (M7)
+
+Done 2026-12-07: both repositories have a description, topics and a README that agree with the
+releases and `TASKS.md`. Commits `c90c9dd` (CI 47783955736) and FIBER Setup's `b0dcc79` (CI
+47783963048).
+State (2026-12-07): started at the maintainer's word ("ensure via gh cli that both ... repos have
+good repo description, tags, and coherent README.md": `fiber-platform` and `fiber-setup`). Found:
+`fiber-platform` has no description and no topics; its README says "Not released yet" (1.1.1 is
+out) and that the first start fetches the release (the ready-made image carries it, D28), and
+lists as untried what the bench saw on 2026-11-23 (T54: FIBER Setup's first start with the
+platform, the ready-made image). `fiber-setup` has a description and 18 topics, but the
+description says it writes Raspberry Pi OS (it writes the platform's ready-made image), and its
+README lists the ready-made image and the first start with the platform as untried while it gives
+their measured times. Done here: both READMEs (what the bench saw, from T12, T27, T32, T54; the
+platform's also its releases and the ready-made image in "How it works"); the descriptions and
+topics set with `gh repo edit` (the platform 20 topics, FIBER Setup 19). Committed and pushed in
+both, CI green.
+
+- [x] `fiber-platform`'s README: where it stands (released, what the bench saw, what is untried),
+      how it works with the ready-made image, the releases, the long line under "Building from
+      source"
+- [x] `fiber-setup`'s README: what has been tried
+- [x] The descriptions and topics, with `gh repo edit` (2026-12-07)
+- [x] Committed, pushed, CI green in both (`c90c9dd`, 47783955736; FIBER Setup's `b0dcc79`,
+      47783963048)
+
+- Done when: both repositories on GitHub have a description and topics that say what they hold,
+  and READMEs that agree with each other, with `TASKS.md` and with the releases.
 
 ## Decisions ahead
 
