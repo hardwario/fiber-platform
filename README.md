@@ -11,13 +11,15 @@
 
 <p align="center">
   <a href="https://github.com/hardwario/fiber-platform/actions/workflows/ci.yml"><img src="https://github.com/hardwario/fiber-platform/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/hardwario/fiber-platform/releases/latest"><img src="https://img.shields.io/github/v/release/hardwario/fiber-platform" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/hardwario/fiber-platform" alt="Licence: MIT"></a>
 </p>
 
 <p align="center">
   <a href="#where-it-stands">Where it stands</a> ·
-  <a href="#what-it-will-give-you">What it will give you</a> ·
+  <a href="#what-you-get">What you get</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#releases">Releases</a> ·
   <a href="#building-from-source">Building from source</a> ·
   <a href="docs/README.md">Documentation</a>
 </p>
@@ -26,8 +28,8 @@
 
 FIBER Platform is the software on the HARDWARIO **[FIBER](https://docs.hardwario.com/fiber/)**, an
 industrial IoT gateway built on a Raspberry Pi Compute Module 4.
-[FIBER Setup](https://github.com/hardwario/fiber-setup) writes Raspberry Pi OS onto a FIBER. This
-repository is what then runs there:
+[FIBER Setup](https://github.com/hardwario/fiber-setup) writes it onto a FIBER: Raspberry Pi OS with
+this platform already in it, and your settings. This repository is what then runs there:
 
 - the **setup** that turns the plain system into a FIBER, one component at a time, and that you
   can apply again whenever you change your mind;
@@ -40,10 +42,12 @@ that is already wired together, and that you can read and change.
 
 ## Where it stands
 
-**Not released yet.** Everything below runs on a FIBER on the bench, installed from a release
-built by hand; FIBER Setup offers the platform from the first release on. Seen on a FIBER
-(2026-11-19 to 21):
+**Released,** since 1.0.0 on 2026-11-22: the [latest release](#releases) is on GitHub, and each
+FIBER Setup writes the release it was tested with. Seen on a FIBER on the bench
+(2026-11-19 to 23):
 
+- **FIBER Setup and the first start:** a FIBER written by FIBER Setup with the release's
+  ready-made image, every component ticked, up about 4 minutes after `RESET`, without a download.
 - **The setup:** every component installed by the installer and applied (basic system
   configuration, Mosquitto, Node-RED, ChirpStack without a concentrator card, the agent), and an
   update to the next release.
@@ -53,15 +57,15 @@ built by hand; FIBER Setup offers the platform from the first release on. Seen o
 - **The radio:** two TOWER nodes paired over the air, their clicks on MQTT at the first try, and a
   setting sent back to a node.
 
-Not tried yet: FIBER Setup's own first start with the platform, a FIBER written with the
-ready-made image, ChirpStack with a concentrator card, the radio for 24 hours. Bluetooth is not
-written yet.
+Not tried yet: ChirpStack with a concentrator card in the FIBER, a LoRaWAN gateway on the network
+(one simulated on a computer reached ChirpStack on a FIBER through UDP port 1700), the radio for
+24 hours (a 9-hour run lost no event). Bluetooth is not written yet.
 
 [`TASKS.md`](TASKS.md) lists every task, what is in progress and what is done.
 
-## What it will give you
+## What you get
 
-In FIBER Setup you choose what the FIBER installs on its first start:
+In FIBER Setup you choose what the FIBER turns on at its first start:
 
 | Component | What you get |
 |---|---|
@@ -90,11 +94,12 @@ component on later.
 
 ## How it works
 
-1. **FIBER Setup** writes Raspberry Pi OS onto the FIBER, with your settings and your choice of
-   components.
-2. **On the first start** the FIBER fetches a release of this platform, checks it against its
-   checksum and unpacks it under `/opt/fiber`. A later release goes beside it, so going back is
-   one step.
+1. **FIBER Setup** writes the release's ready-made image onto the FIBER: Raspberry Pi OS Lite
+   with the release unpacked under `/opt/fiber` and every component installed, none turned on.
+   Your settings and your choice of components go onto its boot partition.
+2. **On the first start** the release's installer takes your choice and turns those components
+   on, without the network. `fiber platform update` later puts a newer release beside it, so
+   going back is one step (`fiber platform rollback`).
 3. **`fiber platform apply`** brings the system to what `/etc/fiber/platform.yaml` says. It runs
    Ansible on the FIBER itself, one small role per component, and can be run again at any time.
 4. **The agent** is the one program that owns the board. It reads the thermometers, drives the
@@ -106,6 +111,21 @@ component on later.
 
 The board, pin by pin, is in [`docs/hardware.md`](docs/hardware.md); how the pieces fit together
 is in [`docs/architecture.md`](docs/architecture.md).
+
+## Releases
+
+Each [release](https://github.com/hardwario/fiber-platform/releases) holds four files:
+
+| File | What it is |
+|---|---|
+| `fiber-platform-<version>-image-arm64.img.xz` | The ready-made image that FIBER Setup writes: Raspberry Pi OS Lite (64-bit) with the release and every component in it, none turned on |
+| `fiber-platform-<version>-linux-arm64.tar.gz` | The release itself: the `fiber` program and the components with their Ansible roles |
+| `install.sh` | The installer, with the archive's sha256 written in. It also turns a plain Raspberry Pi OS into a FIBER |
+| `SHA256SUMS` | The sha256 of the other three |
+
+GitHub Actions builds them from a version tag, and each carries an attestation:
+`gh attestation verify <file> --repo hardwario/fiber-platform`. A published release is never
+changed. How a release is made: [`docs/release.md`](docs/release.md).
 
 ## Building from source
 
@@ -124,9 +144,10 @@ just check                             # everything CI checks
 ```
 
 `just check` also needs `cargo-audit` (`cargo install --locked cargo-audit`), `flip-link`
-(`cargo install --locked flip-link`), `shellcheck`, `dtc` and the internet. It touches no hardware. `just check-container`, `just check-install`, `just
-check-converge` and `just lint-ansible` run the program, the installer, an apply and the linters
-in containers; they need Docker on an arm64 machine, such as a Mac with Apple silicon.
+(`cargo install --locked flip-link`), `shellcheck`, `dtc` and the internet. It touches no
+hardware. `just check-container`, `just check-install`, `just check-converge` and
+`just lint-ansible` run the program, the installer, an apply and the linters in containers; they
+need Docker on an arm64 machine, such as a Mac with Apple silicon.
 
 ## Project layout
 
@@ -148,6 +169,9 @@ in containers; they need Docker on an arm64 machine, such as a Mac with Apple si
 | [Provisioning](docs/provisioning.md) | The components, the file that holds your choice, the release archive, the package sources |
 | [Bench checks](docs/bench-checks.md) | What has to be seen on a real FIBER first, and what was seen |
 | [The command line](docs/cli.md) | The `fiber` commands and their exit statuses |
+| [The MQTT API](docs/mqtt-api.md) | The agent's topics and requests, for your own program |
+| [Examples](docs/examples.md) | Clients of the MQTT API to copy: the command line, Python, Rust, Node-RED flows |
+| [Releases](docs/release.md) | How a release is made, and the weekly canary |
 
 ## Contributing
 
