@@ -35,25 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T63. RUSTSEC-2026-0649: `serde_json` 1.0.157 (M1)
-
-State (2026-12-07): CI's `cargo audit` failed on `36555f6` (run 47786543749) with RUSTSEC-2026-0649
-(2026-12-06): `serde_json` 1.0.154, a `RawValue` deserialized from a `Map` skips the JSON check,
-fixed in 1.0.157. Nothing here uses `RawValue` (no `raw_value` feature), so nothing was open to
-it; the gate fails all the same. In two locks: the root and `examples/rust`. The same run warned
-of `pin-project-lite` 0.2.17, yanked (allowed); every 0.2 release up to 0.2.18 is yanked now and
-0.2.19 is current, so it moves too, in the four locks that have it. Moved; `just audit` clean on
-all five locks (the allowed `bare-metal` warning stays); `just check` passes. Next: commit, CI.
-
-- [x] `serde_json` 1.0.157 in the root and `examples/rust`; `pin-project-lite` 0.2.19 in the root,
-      `examples/rust`, `firmware/south`, `firmware/north` (each its version and checksum, nothing
-      else moved)
-- [x] `cargo audit` clean on every lock, `just check` (2026-12-07: passed, 258 tests, the south
-      bridge 16 236 bytes of 24 576)
-- [ ] Committed, CI green
-
-- Done when: CI's `cargo audit` is green again.
-
 ### T33. Retire the earlier repositories (M7)
 
 State (2026-12-07): started at the maintainer's word ("archive this: hardwario/fiber-agent"), D12's
@@ -2741,6 +2722,26 @@ both, CI green.
 
 - Done when: both repositories on GitHub have a description and topics that say what they hold,
   and READMEs that agree with each other, with `TASKS.md` and with the releases.
+
+### T63. RUSTSEC-2026-0649: `serde_json` 1.0.157 (M1)
+
+Done 2026-12-07: `35a3a3b`, CI green (47795324579), `cargo audit` clean of it.
+State (2026-12-07): CI's `cargo audit` failed on `36555f6` (run 47786543749) with RUSTSEC-2026-0649
+(2026-12-06): `serde_json` 1.0.154, a `RawValue` deserialized from a `Map` skips the JSON check,
+fixed in 1.0.157. Nothing here uses `RawValue` (no `raw_value` feature), so nothing was open to
+it; the gate fails all the same. In two locks: the root and `examples/rust`. The same run warned
+of `pin-project-lite` 0.2.17, yanked (allowed); every 0.2 release up to 0.2.18 is yanked now and
+0.2.19 is current, so it moves too, in the four locks that have it. Moved; `just audit` clean on
+all five locks (the allowed `bare-metal` warning stays); `just check` passes. Committed, CI green.
+
+- [x] `serde_json` 1.0.157 in the root and `examples/rust`; `pin-project-lite` 0.2.19 in the root,
+      `examples/rust`, `firmware/south`, `firmware/north` (each its version and checksum, nothing
+      else moved)
+- [x] `cargo audit` clean on every lock, `just check` (2026-12-07: passed, 258 tests, the south
+      bridge 16 236 bytes of 24 576)
+- [x] Committed, CI green (`35a3a3b`, run 47795324579)
+
+- Done when: CI's `cargo audit` is green again.
 
 ## Decisions ahead
 
