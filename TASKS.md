@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T57, T60, T61 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T57, T60, T61, T64 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -34,24 +34,6 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
-
-### T64. Release 1.1.2: `serde_json` 1.0.157 (M1)
-
-State (2026-12-07): started at the maintainer's word ("commit + push + release new version");
-1.1.2, a patch: what it brings since 1.1.1 is `serde_json` 1.0.157 for RUSTSEC-2026-0649 and
-`pin-project-lite` 0.2.19 off its yanked releases (T63), and the README (T62). The base stays
-Raspberry Pi OS Lite of 2026-12-05. Everything was committed and pushed; CI green on `main`
-(`2bf667d`, 47798118263).
-
-- [x] CI green on `main` (`2bf667d`, 47798118263)
-- [ ] The version commit: 1.1.2 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
-      green on it
-- [ ] The release workflow's dry run on it
-- [ ] Tagged `v1.1.2`; published, its files checked against `SHA256SUMS` and their attestations
-- [ ] FIBER Setup names 1.1.2 (its catalog, its preview, the screenshots), CI green
-
-- Needs: T63 (`35a3a3b`).
-- Done when: release 1.1.2 is published, its files check out, and FIBER Setup names it.
 
 ### T33. Retire the earlier repositories (M7)
 
@@ -2760,6 +2742,35 @@ all five locks (the allowed `bare-metal` warning stays); `just check` passes. Co
 - [x] Committed, CI green (`35a3a3b`, run 47795324579)
 
 - Done when: CI's `cargo audit` is green again.
+
+### T64. Release 1.1.2: `serde_json` 1.0.157 (M1)
+
+Done 2026-12-07: release 1.1.2 published (`cb1d944`, tag `v1.1.2`, run 47804536852; immutable,
+latest). FIBER Setup names it since its `8db5c34` (CI green, 47807021627); its users get it with
+FIBER Setup's next release.
+State (2026-12-07): started at the maintainer's word ("commit + push + release new version");
+1.1.2, a patch: what it brings since 1.1.1 is `serde_json` 1.0.157 for RUSTSEC-2026-0649 and
+`pin-project-lite` 0.2.19 off its yanked releases (T63), and the README (T62). The base stays
+Raspberry Pi OS Lite of 2026-12-05. Everything was committed and pushed; CI green on `main`
+(`2bf667d`, 47798118263). The version commit `cb1d944`, its CI (47801894323) and the dry run
+(47801946916) green; tagged `v1.1.2`; published (run 47804536852), its files checked; FIBER Setup names
+it.
+
+- [x] CI green on `main` (`2bf667d`, 47798118263)
+- [x] The version commit: 1.1.2 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it (`cb1d944`, 47801894323)
+- [x] The release workflow's dry run on it: the release and the image built and tried
+      (47801946916)
+- [x] Tagged `v1.1.2`; published, its files checked against `SHA256SUMS` and their attestations
+      (run 47804536852; immutable, latest; the image 658 173 088 bytes, 3.60 GB unpacked, the same
+      partition table as 1.1.1's; the archive's `manifest.json` names 1.1.2 and `cb1d944`;
+      `install.sh` names 1.1.2 and the archive's sha256; the image by GitHub's digest of the asset,
+      the same as `SHA256SUMS`, and its 2 attestations)
+- [x] FIBER Setup names 1.1.2 (its catalog, its preview, the screenshots; `image/components.yaml`
+      is the tag's, byte for byte): `8db5c34`, CI green on Windows, macOS and Linux (47807021627)
+
+- Needs: T63 (`35a3a3b`).
+- Done when: release 1.1.2 is published, its files check out, and FIBER Setup names it.
 
 ## Decisions ahead
 
