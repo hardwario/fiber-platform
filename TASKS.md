@@ -35,6 +35,24 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T64. Release 1.1.2: `serde_json` 1.0.157 (M1)
+
+State (2026-12-07): started at the maintainer's word ("commit + push + release new version");
+1.1.2, a patch: what it brings since 1.1.1 is `serde_json` 1.0.157 for RUSTSEC-2026-0649 and
+`pin-project-lite` 0.2.19 off its yanked releases (T63), and the README (T62). The base stays
+Raspberry Pi OS Lite of 2026-12-05. Everything was committed and pushed; CI green on `main`
+(`2bf667d`, 47798118263).
+
+- [x] CI green on `main` (`2bf667d`, 47798118263)
+- [ ] The version commit: 1.1.2 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it
+- [ ] The release workflow's dry run on it
+- [ ] Tagged `v1.1.2`; published, its files checked against `SHA256SUMS` and their attestations
+- [ ] FIBER Setup names 1.1.2 (its catalog, its preview, the screenshots), CI green
+
+- Needs: T63 (`35a3a3b`).
+- Done when: release 1.1.2 is published, its files check out, and FIBER Setup names it.
+
 ### T33. Retire the earlier repositories (M7)
 
 State (2026-12-07): started at the maintainer's word ("archive this: hardwario/fiber-agent"), D12's
