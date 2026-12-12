@@ -21,7 +21,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
 | M1 | Provisioning | T4 to T12, T51, T54, T57, T60, T61, T64 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
-| M2 | The agent's core and the south bridge | T13 to T18 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
+| M2 | The agent's core and the south bridge | T13 to T18, T66 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
 | M5 | The north bridge | T22 to T27, T47, T53 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
@@ -34,101 +34,6 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
-
-### T66. The battery's voltage while the FIBER runs on it (M2)
-
-State (2026-12-12): started at the maintainer's report. On `fiber-19cb4010` (release 1.1.2, a
-Li-Ion cell), with PoE pulled, the Power page and `fiber power` show the input right (0.06 to
-0.14 V) and the battery wrong: 22.5 V, rising to 23.1 V within the hour as the cell runs down.
-On PoE both were right (the cell read 3.75 V while charging, 2026-11-23). Worked out from the
-agent's formula (`agent/src/agent/power.rs`): the battery's pin can never read above the supply,
-so the battery can never show above about 6.6 V unless the reference's count (`vref`) is far too
-low. To show 23 V with a cell near 3.7 V it must be about 250 instead of about 1500, so the agent
-takes the supply for about 19 V. The 3.3 V rail is the CM4's own on battery as on PoE
-([`docs/hardware.md`](docs/hardware.md), "Power"), and `VREF+` is on it. So the south bridge's
-reading of `VREFINT` goes wrong on battery, or the conversions are mixed up; which one is not
-known yet. Read so far: the firmware's loop (`firmware/south/src/main.rs`: `vbat`, `vin`, then
-`vref`, one conversion each, 640.5 cycles, once a second) and embassy-stm32 0.6.0's C0 driver
-(`src/adc/c0.rs`: channel 10 is `VREFINT`, 9 the temperature sensor, `PA11` 11, `PA12` 12; it
-"clears" `CCRDY` by writing 0 to a bit that is cleared by writing 1, so it waits for the channel
-change only once, at the first conversion). Neither MQTT nor the command line shows the raw
-counts; reading them on the FIBER (strace on the agent, or the south link with the agent stopped)
-needs `sudo`, and the password `hardwario` is refused on this unit. Upstream embassy (main, the
-unified ADC driver of 2026-09) clears `CCRDY` the right way and also adds 1 to the calibration
-factor as RM0444 asks; neither explains a count 6 times too low. A decoder for an strace of the
-agent was written (tested on frames made by hand). T67 is done, so `sudo` works here.
-
-The counts on PoE (2026-12-12, about 22:00, the cell charging), read with
-`sudo timeout 12 strace -ttt -ff -o /tmp/south -y -xx -s 4096 -e trace=read -p "$(pidof fiber)"`
-and `python3 -I south_counts.py /tmp/south.*` (with `-xx` strace writes the path in hex too;
-the decoder is in the FIBER's home directory as `~fiber/south_counts.py` until the next
-write): 11 statuses, no frame damaged, `vbat` 2031 to 2037, `vin` 2555 to 2564, `vref` 1349 to
-1358, `VREFINT_CAL` 1662. Shown: input 13.47 V, battery 3.65 V, from a supply worked out as
-3.69 V. On a supply of 3.3 V the reference would read about 1511, so `vref` reads about 10 %
-low already on PoE; taken at 3.3 V, the input is 12.07 V (the Ag9712S makes 12 V) and the
-battery 3.28 V. Not checked with a meter yet.
-
-On battery (the same evening, PoE pulled; 19 statuses, none damaged): `vbat` 1997 to 2014,
-`vin` 21 falling to 6 (the rail's capacitors), `vref` 232 to 241; shown: battery 20.85 V.
-`vbat` hardly moves between PoE and battery, so the supply is steady; only `vref` falls, to a
-sixth. Both cases fit one line: `vref` = 0.44 x `vin` + 232 (PoE 1358, read 1353; battery 236,
-read 236). So the conversion of channel 10 acts like a floating input that keeps 44 % of the
-previous conversion's charge (`vin`, converted just before it) and drifts to about 0.33 V, not
-like a 1.21 V reference: `VREFINT` looks switched off. `vbat`, converted after `vref`, shows
-no such carry-over. The lead: stm32-metapac 21.0.0 puts `ADC1_COMMON` at `0x4001_2708` and
-its `CCR` at `+0x08`, so embassy's `enable_vrefint` sets `VREFEN` at `0x4001_2710`; if
-`ADC_CCR` is at `0x4001_2708` (offset `0x308` from the ADC), `VREFEN` is never set.
-Confirmed: ST's headers (`stm32c031xx.h` and `stm32g031xx.h`, `cmsis-device-c0` and `-g0`)
-have `ADC1_COMMON_BASE` at `0x4001_2708` with `CCR` its only member, and the built firmware
-writes `VREFEN` and `PRESC` at `[0x4001_2708 + 8]`. The prescaler is not hurt: embassy meant
-1, the reset value, for the 12 MHz system clock. The G0 chips have the same address in the
-PAC. The fix (in the working tree, not committed): `firmware/south/src/main.rs` sets `VREFEN`
-through the PAC's `AdcCommon` placed 8 bytes lower, so its `ccr()` is `0x4001_2708`; the
-disassembly shows the write there. `just check-south` passes (16252 bytes). Not on a FIBER
-yet. At the maintainer's word (2026-12-12, about 22:20): a `fiber` built here (agent 1.1.2)
-with the fixed south image (CRC `0xf7c425c2`) and the release's own north image
-(`0x63af2293`, cut out of 1.1.2's `fiber` by its CRC), so only the south bridge is flashed:
-the north image built on this Mac is `0xd2d147d8`, 1917 bytes of code apart from CI's, a
-build that is not the same across machines, not looked into yet. On `fiber-19cb4010` it
-replaces `/opt/fiber/releases/1.1.2/bin/fiber`; the release's program is kept beside it as
-`fiber.release`. To undo: put that back and restart `fiber-agent`, which flashes 1.1.2's
-south image (`0x1d6ace59`) again. Installed at 22:16 by the FIBER's clock: the agent flashed
-the south bridge by itself (`fiber firmware`: south `0xf7c425c2`, north `0x63af2293`, each
-the one carried). On PoE then (11 statuses): `vbat` 2018 to 2022, `vin` 2559 to 2562, `vref`
-1512 to 1515 (before: 1349 to 1358); supply 3.30 V; `fiber power`: input 12.07 V, battery
-3.25 V. On battery then (PoE pulled, 19 statuses, none damaged): `vbat` 1951 to 1963, `vin` 3
-to 5, `vref` 1512 to 1516 (before: 232 to 241); supply 3.30 V; `fiber power`: battery 3.17 V,
-input 0.03 V (before: battery 20.85 V). The fix holds on both. At the maintainer's word
-(2026-12-12): the fix committed (`350f022`). Then a guard in the agent (`power.rs`, `SUPPLY`;
-`43a05ab`): a supply outside 3.0 to 3.6 V shows no voltage and the source `unknown`, and the
-journal says so once, and once when it reads right again; its tests take the counts above
-(before the fix: no voltage; after: input 12.07 V, battery 3.25 V). `just check-host` passes;
-not on a FIBER (the one there reads 3.30 V, so the guard would not act). Then the earlier
-figures that came from the wrong reference: the bench record says the 13.6 V and the 1.7 V of
-2026-11-19 read about 10 % high, and has the readings above as its own entry ("The voltages
-with the reference on", check 6); the 13.62 V of the examples (`docs/cli.md`, the tests, the
-stored power page) is now 12.07 V. Not yet: a meter on the cell and the 3.3 V rail, if one is
-at hand; a release with the fix. `fiber-19cb4010` keeps the program built here until a release
-carries it.
-
-Upstream (checked 2026-12-12): fixed in stm32-data by pull request 793 ("fix stm32c0 ADC CCR
-offset", merged 2026-05-16); since 2026-09-12 the C0 and G0 `CCR` is part of the ADC block
-(`perimap.yaml`). Not in a release: stm32-metapac 21.0.0 and embassy-stm32 0.6.0 (both
-2026-03-20) are the newest; embassy's `main` uses stm32-data of 2026-12-08, which has it. No
-issue in embassy names it. Nothing filed: there is nothing left to report. The workaround
-goes when the firmware moves to an embassy-stm32 release that has the fix.
-
-- [x] The raw counts (`vbat`, `vin`, `vref`) on battery and on PoE, from `fiber-19cb4010`, before
-      and after the fix (2026-12-12)
-- [x] The cause found and written down here (2026-12-12)
-- [x] Fixed (the firmware, or the agent if it is the formula), with a test that holds it: the
-      firmware (`350f022`), and the agent's guard with tests on the counts read (2026-12-12)
-- [x] Seen right on a FIBER on battery and on PoE, written into
-      [`docs/bench-checks.md`](docs/bench-checks.md) (2026-12-12, without a meter)
-- [ ] A meter on the cell and the 3.3 V rail, if one is at hand
-
-- Done when: a FIBER on its battery shows the cell's voltage (within 0.1 V of a meter, if one is
-  at hand), and on PoE as before.
 
 ### T33. Retire the earlier repositories (M7)
 
@@ -2942,6 +2847,107 @@ Setup's `main`; then `sudo` there, and T66 goes on.
 - [x] `fiber-19cb4010` written again with the fix: `sudo` takes the password (2026-12-12)
 
 - Done when: a FIBER written by FIBER Setup's `main` takes its password for `sudo`.
+
+### T66. The battery's voltage while the FIBER runs on it (M2)
+
+Done 2026-12-12: on `fiber-19cb4010` with the fixed firmware the battery shows 3.17 V on its own
+and 3.25 V on PoE, charging, and the input 12.07 V on PoE (before: the battery 20.85 V on its own,
+the input 13.47 V on PoE). No meter was at hand, so none compared (the maintainer's word). Commits
+`350f022` (the firmware), `43a05ab` (the agent's guard) and `bb6c1fb` (the earlier figures),
+pushed; CI green (49028563981). Other FIBERs get the fix with the next release, and FIBER
+Setup with its next pin; `fiber-19cb4010` keeps the program built here until then.
+
+State (2026-12-12): started at the maintainer's report. On `fiber-19cb4010` (release 1.1.2, a
+Li-Ion cell), with PoE pulled, the Power page and `fiber power` show the input right (0.06 to
+0.14 V) and the battery wrong: 22.5 V, rising to 23.1 V within the hour as the cell runs down.
+On PoE both were right (the cell read 3.75 V while charging, 2026-11-23). Worked out from the
+agent's formula (`agent/src/agent/power.rs`): the battery's pin can never read above the supply,
+so the battery can never show above about 6.6 V unless the reference's count (`vref`) is far too
+low. To show 23 V with a cell near 3.7 V it must be about 250 instead of about 1500, so the agent
+takes the supply for about 19 V. The 3.3 V rail is the CM4's own on battery as on PoE
+([`docs/hardware.md`](docs/hardware.md), "Power"), and `VREF+` is on it. So the south bridge's
+reading of `VREFINT` goes wrong on battery, or the conversions are mixed up; which one is not
+known yet. Read so far: the firmware's loop (`firmware/south/src/main.rs`: `vbat`, `vin`, then
+`vref`, one conversion each, 640.5 cycles, once a second) and embassy-stm32 0.6.0's C0 driver
+(`src/adc/c0.rs`: channel 10 is `VREFINT`, 9 the temperature sensor, `PA11` 11, `PA12` 12; it
+"clears" `CCRDY` by writing 0 to a bit that is cleared by writing 1, so it waits for the channel
+change only once, at the first conversion). Neither MQTT nor the command line shows the raw
+counts; reading them on the FIBER (strace on the agent, or the south link with the agent stopped)
+needs `sudo`, and the password `hardwario` is refused on this unit. Upstream embassy (main, the
+unified ADC driver of 2026-09) clears `CCRDY` the right way and also adds 1 to the calibration
+factor as RM0444 asks; neither explains a count 6 times too low. A decoder for an strace of the
+agent was written (tested on frames made by hand). T67 is done, so `sudo` works here.
+
+The counts on PoE (2026-12-12, about 22:00, the cell charging), read with
+`sudo timeout 12 strace -ttt -ff -o /tmp/south -y -xx -s 4096 -e trace=read -p "$(pidof fiber)"`
+and `python3 -I south_counts.py /tmp/south.*` (with `-xx` strace writes the path in hex too;
+the decoder is in the FIBER's home directory as `~fiber/south_counts.py` until the next
+write): 11 statuses, no frame damaged, `vbat` 2031 to 2037, `vin` 2555 to 2564, `vref` 1349 to
+1358, `VREFINT_CAL` 1662. Shown: input 13.47 V, battery 3.65 V, from a supply worked out as
+3.69 V. On a supply of 3.3 V the reference would read about 1511, so `vref` reads about 10 %
+low already on PoE; taken at 3.3 V, the input is 12.07 V (the Ag9712S makes 12 V) and the
+battery 3.28 V. Not checked with a meter yet.
+
+On battery (the same evening, PoE pulled; 19 statuses, none damaged): `vbat` 1997 to 2014,
+`vin` 21 falling to 6 (the rail's capacitors), `vref` 232 to 241; shown: battery 20.85 V.
+`vbat` hardly moves between PoE and battery, so the supply is steady; only `vref` falls, to a
+sixth. Both cases fit one line: `vref` = 0.44 x `vin` + 232 (PoE 1358, read 1353; battery 236,
+read 236). So the conversion of channel 10 acts like a floating input that keeps 44 % of the
+previous conversion's charge (`vin`, converted just before it) and drifts to about 0.33 V, not
+like a 1.21 V reference: `VREFINT` looks switched off. `vbat`, converted after `vref`, shows
+no such carry-over. The lead: stm32-metapac 21.0.0 puts `ADC1_COMMON` at `0x4001_2708` and
+its `CCR` at `+0x08`, so embassy's `enable_vrefint` sets `VREFEN` at `0x4001_2710`; if
+`ADC_CCR` is at `0x4001_2708` (offset `0x308` from the ADC), `VREFEN` is never set.
+Confirmed: ST's headers (`stm32c031xx.h` and `stm32g031xx.h`, `cmsis-device-c0` and `-g0`)
+have `ADC1_COMMON_BASE` at `0x4001_2708` with `CCR` its only member, and the built firmware
+writes `VREFEN` and `PRESC` at `[0x4001_2708 + 8]`. The prescaler is not hurt: embassy meant
+1, the reset value, for the 12 MHz system clock. The G0 chips have the same address in the
+PAC. The fix (`350f022`): `firmware/south/src/main.rs` sets `VREFEN`
+through the PAC's `AdcCommon` placed 8 bytes lower, so its `ccr()` is `0x4001_2708`; the
+disassembly shows the write there. `just check-south` passes (16252 bytes). Not on a FIBER
+yet. At the maintainer's word (2026-12-12, about 22:20): a `fiber` built here (agent 1.1.2)
+with the fixed south image (CRC `0xf7c425c2`) and the release's own north image
+(`0x63af2293`, cut out of 1.1.2's `fiber` by its CRC), so only the south bridge is flashed:
+the north image built on this Mac is `0xd2d147d8`, 1917 bytes of code apart from CI's, a
+build that is not the same across machines, not looked into yet. On `fiber-19cb4010` it
+replaces `/opt/fiber/releases/1.1.2/bin/fiber`; the release's program is kept beside it as
+`fiber.release`. To undo: put that back and restart `fiber-agent`, which flashes 1.1.2's
+south image (`0x1d6ace59`) again. Installed at 22:16 by the FIBER's clock: the agent flashed
+the south bridge by itself (`fiber firmware`: south `0xf7c425c2`, north `0x63af2293`, each
+the one carried). On PoE then (11 statuses): `vbat` 2018 to 2022, `vin` 2559 to 2562, `vref`
+1512 to 1515 (before: 1349 to 1358); supply 3.30 V; `fiber power`: input 12.07 V, battery
+3.25 V. On battery then (PoE pulled, 19 statuses, none damaged): `vbat` 1951 to 1963, `vin` 3
+to 5, `vref` 1512 to 1516 (before: 232 to 241); supply 3.30 V; `fiber power`: battery 3.17 V,
+input 0.03 V (before: battery 20.85 V). The fix holds on both. At the maintainer's word
+(2026-12-12): the fix committed (`350f022`). Then a guard in the agent (`power.rs`, `SUPPLY`;
+`43a05ab`): a supply outside 3.0 to 3.6 V shows no voltage and the source `unknown`, and the
+journal says so once, and once when it reads right again; its tests take the counts above
+(before the fix: no voltage; after: input 12.07 V, battery 3.25 V). `just check-host` passes;
+not on a FIBER (the one there reads 3.30 V, so the guard would not act). Then the earlier
+figures that came from the wrong reference: the bench record says the 13.6 V and the 1.7 V of
+2026-11-19 read about 10 % high, and has the readings above as its own entry ("The voltages
+with the reference on", check 6); the 13.62 V of the examples (`docs/cli.md`, the tests, the
+stored power page) is now 12.07 V. No meter at hand (the maintainer, 2026-12-12): the task
+is closed without one.
+
+Upstream (checked 2026-12-12): fixed in stm32-data by pull request 793 ("fix stm32c0 ADC CCR
+offset", merged 2026-05-16); since 2026-09-12 the C0 and G0 `CCR` is part of the ADC block
+(`perimap.yaml`). Not in a release: stm32-metapac 21.0.0 and embassy-stm32 0.6.0 (both
+2026-03-20) are the newest; embassy's `main` uses stm32-data of 2026-12-08, which has it. No
+issue in embassy names it. Nothing filed: there is nothing left to report. The workaround
+goes when the firmware moves to an embassy-stm32 release that has the fix.
+
+- [x] The raw counts (`vbat`, `vin`, `vref`) on battery and on PoE, from `fiber-19cb4010`, before
+      and after the fix (2026-12-12)
+- [x] The cause found and written down here (2026-12-12)
+- [x] Fixed (the firmware, or the agent if it is the formula), with a test that holds it: the
+      firmware (`350f022`), and the agent's guard with tests on the counts read (2026-12-12)
+- [x] Seen right on a FIBER on battery and on PoE, written into
+      [`docs/bench-checks.md`](docs/bench-checks.md) (2026-12-12, without a meter)
+- [x] A meter on the cell and the 3.3 V rail, if one is at hand: none was (2026-12-12)
+
+- Done when: a FIBER on its battery shows the cell's voltage (within 0.1 V of a meter, if one is
+  at hand), and on PoE as before.
 
 ## Decisions ahead
 
