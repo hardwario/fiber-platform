@@ -35,6 +35,43 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T65. Dependabot gone from the `hardwario` organization (D33) (M0)
+
+State (2026-12-12): started at the maintainer's word ("completely evaporate Dependabot from all GH
+repos", and keep GitHub from turning it on; "All of it"). Found by a scan of all 154 repositories
+of the organization: `.github/dependabot.yml` in 4 (`ats-logger`, `enerooo-spark`,
+`fiber-platform`, `tower`); 50 open Dependabot pull requests in 6 (`bch-hub-web` 20,
+`cooper-quick` 9, `ats-logger` 8, `enerooo-spark` 6, `tower` 5, `fiber-platform` 2) and one more
+`dependabot/` branch in `flango`; alerts on in 62, security updates on in 31. The organization has
+no default security configuration; GitHub's "GitHub recommended" (alerts on) exists, not enforced,
+not the default. An enforced configuration keeps alerts and security updates off; nothing keeps a
+`dependabot.yml` out of a repository someone can write to. Done the same day: the pull requests
+and branches, the four files, alerts and security updates off repository by repository. Left: the
+enforced configuration, which needs the `admin:org` scope the `gh` token does not have. The
+organization's older settings for new repositories (alerts, security updates, dependency graph)
+are already off.
+
+- [x] The decision written down (D33)
+- [x] The 50 open Dependabot pull requests closed with a comment, their branches deleted (51 with
+      `flango`'s, which had no pull request and only Dependabot's commit, `5039399`) (2026-12-12)
+- [x] `.github/dependabot.yml` deleted in `ats-logger`, `enerooo-spark`, `fiber-platform`, `tower`;
+      here also the three sentences that name Dependabot (`AGENTS.md`, `ci.yml`,
+      `docs/firmware/radio-compat.md`). The first three by a commit on `main` each through the
+      API (`8a10060`, `4ee92d0`, `ea3eab6`); this one with this task's commit
+- [x] Alerts and security updates off in each of the 62 repositories that had them, through the
+      API (security updates first, then alerts), none refused (2026-12-12)
+- [ ] The organization's security configuration "No Dependabot": alerts and security updates off,
+      enforced, on every repository, the default for new ones. Refused (403): the `gh` token has
+      `repo` but not `admin:org`; waits for the maintainer (`gh auth refresh -h github.com -s
+      admin:org`, or Settings > Code security > Configurations on the organization)
+- [x] Checked by the scan again (154 repositories): no config file but this repository's (gone with
+      this commit), no open pull request, no `dependabot/` branch, alerts and security updates off
+      everywhere
+- [ ] Committed here, CI green
+
+- Done when: no repository of the organization has Dependabot's file, pull requests, branches,
+  alerts or security updates, and a new repository starts without them.
+
 ### T33. Retire the earlier repositories (M7)
 
 State (2026-12-07): started at the maintainer's word ("archive this: hardwario/fiber-agent"), D12's
@@ -2777,6 +2814,19 @@ it.
 None open.
 
 ## Decisions done
+
+- **D33. Who keeps the dependencies current?** (T65) Dependabot opened pull requests that nobody
+  took up (two here, 1 and 2 weeks old), moved crates in the root lock only (`postcard` for the
+  agent and not for the firmwares), and runs only on GitHub, while HARDWARIO also works on a
+  private GitLab. Choices:
+  1. Dependabot set up across all five locks, grouped by crate: GitHub only.
+  2. Renovate, self-hosted, on GitHub and the private GitLab alike, with one shared configuration.
+  3. No bot: a task before each release that moves every lock.
+  **Answered (2026-12-12):** Renovate or something like it, brought in over the coming weeks (a
+  task of its own, not written yet). Dependabot goes now from every repository of the `hardwario`
+  organization, and an enforced security configuration keeps its alerts and security updates off
+  (T65). Until then, a known vulnerability is caught here by CI's `cargo audit`, at the next push
+  (the weekly canary does not run it).
 
 - **D32. Does the FIBER take LoRaWAN gateways from the network without being asked?** (T59) The
   Gateway Bridge listens on UDP 1700 for Semtech UDP packet forwarders (a MikroTik, most other

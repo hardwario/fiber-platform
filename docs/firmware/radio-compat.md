@@ -69,7 +69,7 @@ does not name a watched file.
 
 ## Moving the pin, step by step
 
-1. **A task of its own** in `TASKS.md`, never part of another change, and never Dependabot's.
+1. **A task of its own** in `TASKS.md`, never part of another change, and never a bot's.
 2. **The report:** `just tower-drift <new>`, read in full, each change written down in the task
    as above.
 3. **The changes here first,** each with its test: the counterpart in the table, the captured

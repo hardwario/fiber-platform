@@ -110,7 +110,7 @@ The hardware-free crates of the TOWER radio stack (`tower-net`, `tower-radio`, `
 repository is never changed for the FIBER's sake (D1).
 
 TOWER promises nothing about its radio between two revisions. Moving the pin is therefore a task
-of its own in `TASKS.md`, never part of another change, and never Dependabot's. The steps in
+of its own in `TASKS.md`, never part of another change, and never a bot's. The steps in
 full are in [`docs/firmware/radio-compat.md`](docs/firmware/radio-compat.md):
 
 1. Make the drift report (`just tower-drift <new revision>`) and read what changed in the parts
