@@ -99,11 +99,14 @@ the one carried). On PoE then (11 statuses): `vbat` 2018 to 2022, `vin` 2559 to 
 3.25 V. On battery then (PoE pulled, 19 statuses, none damaged): `vbat` 1951 to 1963, `vin` 3
 to 5, `vref` 1512 to 1516 (before: 232 to 241); supply 3.30 V; `fiber power`: battery 3.17 V,
 input 0.03 V (before: battery 20.85 V). The fix holds on both. At the maintainer's word
-(2026-12-12): the fix committed; next, a guard in the agent that shows no voltage when the
-supply it works out is far from 3.3 V (also the test the task asks for), and the earlier
-figures that came from the wrong reference corrected. Not yet: a meter on the cell and the
-3.3 V rail, the bench check written down, a release. `fiber-19cb4010` keeps the program built
-here until a release carries the fix.
+(2026-12-12): the fix committed (`350f022`). Then a guard in the agent (`power.rs`, `SUPPLY`):
+a supply outside 3.0 to 3.6 V shows no voltage and the source `unknown`, and the journal says
+so once, and once when it reads right again; its tests take the counts above (before the fix:
+no voltage; after: input 12.07 V, battery 3.25 V). `just check-host` passes; not on a FIBER
+(the one there reads 3.30 V, so the guard would not act). Next: the earlier figures that came
+from the wrong reference corrected. Not yet: a meter on the cell and the 3.3 V rail, the bench
+check written down, a release. `fiber-19cb4010` keeps the program built here until a release
+carries the fix.
 
 Upstream (checked 2026-12-12): fixed in stm32-data by pull request 793 ("fix stm32c0 ADC CCR
 offset", merged 2026-05-16); since 2026-09-12 the C0 and G0 `CCR` is part of the ADC block
@@ -115,7 +118,8 @@ goes when the firmware moves to an embassy-stm32 release that has the fix.
 - [x] The raw counts (`vbat`, `vin`, `vref`) on battery and on PoE, from `fiber-19cb4010`, before
       and after the fix (2026-12-12)
 - [x] The cause found and written down here (2026-12-12)
-- [ ] Fixed (the firmware, or the agent if it is the formula), with a test that holds it
+- [x] Fixed (the firmware, or the agent if it is the formula), with a test that holds it: the
+      firmware (`350f022`), and the agent's guard with tests on the counts read (2026-12-12)
 - [ ] Seen right on a FIBER on battery and on PoE, written into
       [`docs/bench-checks.md`](docs/bench-checks.md)
 

@@ -57,6 +57,9 @@ pub struct State {
     pub power: Power,
     /// The last readings of the two voltages, averaged before they are shown.
     pub readings: power::Average,
+    /// The south bridge's supply from the last status, when it is outside [`power::SUPPLY`]: its
+    /// reference reads wrong, and no voltage is shown.
+    pub wrong_supply: Option<f64>,
     pub south: Chip,
     pub last_status: Option<Status>,
     pub thermometers: Probes,
@@ -71,6 +74,7 @@ impl State {
             leds: [Setting::Auto; 9],
             power: Power::default(),
             readings: power::Average::default(),
+            wrong_supply: None,
             south: Chip {
                 state: FirmwareState::Silent,
                 hello: None,
@@ -122,7 +126,11 @@ impl State {
     pub fn south_status(&mut self, status: Status) -> Option<Source> {
         self.last_status = Some(status);
         let volts = match (self.settings.dividers, self.south.hello) {
-            (true, Some(hello)) => power::volts(&status, hello.vrefint_cal),
+            (true, Some(hello)) => {
+                self.wrong_supply = power::supply(&status, hello.vrefint_cal)
+                    .filter(|supply| !power::SUPPLY.contains(supply));
+                power::volts(&status, hello.vrefint_cal)
+            }
             _ => None,
         };
         let volts = match volts {
@@ -205,5 +213,25 @@ mod tests {
         state.south_silent();
         assert_eq!(state.south.state, FirmwareState::Silent);
         assert_eq!(state.power.source, Source::Unknown);
+    }
+
+    #[test]
+    fn a_wrong_reference_shows_no_power() {
+        // On battery, with the reference switched off (T66): a supply of about 21 V.
+        let status = |vref| Status {
+            vin: 10,
+            vbat: 2005,
+            vref,
+            ..Status::default()
+        };
+        let mut state = State::new(Settings { dividers: true }, Some(1));
+        state.south_hello(hello());
+        state.south_status(status(236));
+        assert_eq!(state.power.volts, None);
+        assert_eq!(state.power.source, Source::Unknown);
+        assert!(state.wrong_supply.is_some_and(|supply| supply > 20.0));
+        state.south_status(status(1505));
+        assert_eq!(state.wrong_supply, None);
+        assert_eq!(state.power.source, Source::Battery);
     }
 }

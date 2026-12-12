@@ -1,12 +1,21 @@
 //! The power source and the two voltages, from the south bridge's raw counts
 //! (`docs/firmware/south-link.md`, `Status`).
 
+use std::ops::RangeInclusive;
+
 use fiber_protocol::south::Status;
 
 /// The full scale of the 12-bit ADC.
 const FULL_SCALE: f64 = 4095.0;
 /// The supply at which `VREFINT_CAL` was measured.
 const CAL_SUPPLY: f64 = 3.0;
+
+/// The south bridge's supply, the CM4's 3.3 V rail, as its reference may read it. Outside, the
+/// reference reads wrong, and every voltage with it: with the reference switched off by a fault
+/// in the firmware, a FIBER worked out 3.69 V on PoE and 21.1 V on its battery, and showed the
+/// battery at 20.85 V; with it on, 3.30 V on both (2026-12-12, T66). 3.6 V is also the most the
+/// STM32C031 is made for.
+pub const SUPPLY: RangeInclusive<f64> = 3.0..=3.6;
 
 /// The input above which the FIBER is on PoE; and below which it is on its battery. Between the
 /// two the source stays what it was, so it does not flap.
@@ -37,14 +46,19 @@ impl Volts {
     }
 }
 
+/// The south bridge's supply in volts, from the reference's count and its calibration. `None`
+/// without either.
+pub fn supply(status: &Status, vrefint_cal: u16) -> Option<f64> {
+    (status.vref != 0 && vrefint_cal != 0)
+        .then(|| CAL_SUPPLY * f64::from(vrefint_cal) / f64::from(status.vref))
+}
+
 /// The counts in volts: the supply from the reference and its calibration, each pin from its
 /// count, the battery through 68 k / 68 k, the input through 330 k / 68 k. `None` without a
-/// reference count or a calibration.
+/// reference count or a calibration, and with a supply outside [`SUPPLY`]: no voltage is better
+/// than an impossible one.
 pub fn volts(status: &Status, vrefint_cal: u16) -> Option<Volts> {
-    if status.vref == 0 || vrefint_cal == 0 {
-        return None;
-    }
-    let supply = CAL_SUPPLY * f64::from(vrefint_cal) / f64::from(status.vref);
+    let supply = supply(status, vrefint_cal).filter(|supply| SUPPLY.contains(supply))?;
     let pin = |count: u16| f64::from(count) * supply / FULL_SCALE;
     Some(Volts {
         input: pin(status.vin) * 398.0 / 68.0,
@@ -83,7 +97,8 @@ impl Average {
 pub enum Source {
     Poe,
     Battery,
-    /// The south bridge does not answer, or the board has no dividers.
+    /// The south bridge does not answer, its reference reads wrong, or the board has no
+    /// dividers.
     Unknown,
 }
 
@@ -169,6 +184,32 @@ mod tests {
         assert!((v.input - 12.05).abs() < 0.02, "{v:?}");
         assert_eq!(volts(&status(1, 1, 0), cal), None);
         assert_eq!(volts(&status(1, 1, 1500), 0), None);
+    }
+
+    #[test]
+    fn a_wrong_reference_shows_no_volts() {
+        // The counts of `fiber-19cb4010` (2026-12-12, T66). With the reference switched off by
+        // the firmware: the battery would have shown 20.85 V, and 3.65 V on PoE.
+        let cal = 1662;
+        let battery = status(2005, 10, 236);
+        assert!((supply(&battery, cal).unwrap() - 21.1).abs() < 0.1);
+        assert_eq!(volts(&battery, cal), None);
+        let poe = status(2033, 2560, 1353);
+        assert!((supply(&poe, cal).unwrap() - 3.69).abs() < 0.01);
+        assert_eq!(volts(&poe, cal), None);
+        // With it on.
+        let v = volts(&status(2020, 2560, 1512), cal).unwrap();
+        assert!((v.input - 12.07).abs() < 0.01, "{v:?}");
+        assert!((v.battery - 3.25).abs() < 0.01, "{v:?}");
+        let v = volts(&status(1957, 4, 1514), cal).unwrap();
+        assert!((v.battery - 3.15).abs() < 0.01, "{v:?}");
+        assert!(v.input < 0.05, "{v:?}");
+        // The edges.
+        let at = |supply: f64| (f64::from(cal) * 3.0 / supply).round() as u16;
+        assert!(volts(&status(1, 1, at(3.01)), cal).is_some());
+        assert!(volts(&status(1, 1, at(3.59)), cal).is_some());
+        assert_eq!(volts(&status(1, 1, at(2.95)), cal), None);
+        assert_eq!(volts(&status(1, 1, at(3.65)), cal), None);
     }
 
     fn input(v: f64) -> Option<Volts> {

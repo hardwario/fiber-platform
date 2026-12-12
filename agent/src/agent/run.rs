@@ -655,7 +655,16 @@ impl<B: Bus> Agent<B> {
             }
             Event::Status { status, .. } => {
                 self.last_status = Some(Instant::now());
-                if let Some(source) = self.state.south_status(status) {
+                let was_wrong = self.state.wrong_supply.is_some();
+                let switched = self.state.south_status(status);
+                match (was_wrong, self.state.wrong_supply) {
+                    (false, Some(supply)) => eprintln!(
+                        "the south bridge's reference reads wrong (a supply of {supply:.2} V, not about 3.3 V): no voltages shown"
+                    ),
+                    (true, None) => eprintln!("the south bridge's reference reads right again"),
+                    _ => {}
+                }
+                if let Some(source) = switched {
                     let payload = topics::power_event(source.name(), now()).to_string();
                     self.bus
                         .publish(format!("{PREFIX}power/event"), payload, false)
