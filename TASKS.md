@@ -35,31 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T69. Release 1.1.3: the battery reads right on battery (M1)
-
-State (2026-12-12): started at the maintainer's word ("commit + push + make the new platform
-release"). 1.1.3, a patch: what it brings since 1.1.2 is T66, the south bridge's voltage
-reference switched on (`350f022`) and no voltage shown while the supply reads outside 3.0 to
-3.6 V (`43a05ab`); a FIBER on its battery shows the cell again, not about 22 V. The rest since
-1.1.2 is the repository's own (Dependabot gone, T65; `TASKS.md`). The base stays Raspberry Pi OS
-Lite of 2026-12-05. `main` is pushed (`37e38ce`). `just check` on the version change passed, but
-`cargo audit` warned that `serde`, `serde_core` and `serde_derive` 1.0.229 are yanked (since 1.0.230
-came out on 2026-12-08), in every lock file: moved to 1.0.230 first, in a commit of its own, as
-T63 did for `pin-project-lite` (`8df4cff`, CI green 49030722348). Next: the version commit, its CI,
-the dry run.
-
-- [x] CI green on `main` (`37e38ce`, 49030360659)
-- [x] `serde`, `serde_core`, `serde_derive` 1.0.230 in every lock file (the root, both firmwares,
-      `examples/rust`, `hil/radio-spike`); `just check`; CI green (`8df4cff`, 49030722348)
-- [ ] The version commit: 1.1.3 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
-      green on it
-- [ ] The release workflow's dry run on it: the release and the image built and tried
-- [ ] Tagged `v1.1.3`; published, its files checked against `SHA256SUMS` and their attestations
-- [ ] FIBER Setup names 1.1.3 (its catalog, its preview, the screenshots); CI green
-
-- Needs: T66 (`d59826e`).
-- Done when: release 1.1.3 is published, its files check out, and FIBER Setup names it.
-
 ### T33. Retire the earlier repositories (M7)
 
 State (2026-12-07): started at the maintainer's word ("archive this: hardwario/fiber-agent"), D12's
@@ -3008,6 +2983,42 @@ goes when the firmware moves to an embassy-stm32 release that has the fix.
 
 - Done when: a FIBER on its battery shows the cell's voltage (within 0.1 V of a meter, if one is
   at hand), and on PoE as before.
+
+### T69. Release 1.1.3: the battery reads right on battery (M1)
+
+Done 2026-12-12: release 1.1.3 published (`4ada0d8`, tag `v1.1.3`, run 49033935323; immutable,
+latest). FIBER Setup names it since its `c6b36b6` (CI green, 49035366458); its users get it with
+FIBER Setup's next release.
+State (2026-12-12): started at the maintainer's word ("commit + push + make the new platform
+release"). 1.1.3, a patch: what it brings since 1.1.2 is T66, the south bridge's voltage
+reference switched on (`350f022`) and no voltage shown while the supply reads outside 3.0 to
+3.6 V (`43a05ab`); a FIBER on its battery shows the cell again, not about 22 V. The rest since
+1.1.2 is the repository's own (Dependabot gone, T65; `TASKS.md`). The base stays Raspberry Pi OS
+Lite of 2026-12-05. `main` is pushed (`37e38ce`). `just check` on the version change passed, but
+`cargo audit` warned that `serde`, `serde_core` and `serde_derive` 1.0.229 are yanked (since 1.0.230
+came out on 2026-12-08), in every lock file: moved to 1.0.230 first, in a commit of its own, as
+T63 did for `pin-project-lite` (`8df4cff`, CI green 49030722348). The version commit `4ada0d8`, its
+CI (49032294801) and the dry run (49032324156) green. Tagged `v1.1.3`; published (run
+49033935323), its files checked; FIBER Setup names it.
+
+- [x] CI green on `main` (`37e38ce`, 49030360659)
+- [x] `serde`, `serde_core`, `serde_derive` 1.0.230 in every lock file (the root, both firmwares,
+      `examples/rust`, `hil/radio-spike`); `just check`; CI green (`8df4cff`, 49030722348)
+- [x] The version commit: 1.1.3 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it (`4ada0d8`, 49032294801)
+- [x] The release workflow's dry run on it: the release and the image built and tried
+      (49032324156)
+- [x] Tagged `v1.1.3`; published, its files checked against `SHA256SUMS` and their attestations
+      (run 49033935323, 2026-12-12 22:33 UTC; immutable, latest; the image 658 197 612 bytes,
+      3.60 GB unpacked as 1.1.2's; the archive's `manifest.json` names 1.1.3 and `4ada0d8`;
+      `install.sh` names 1.1.3 and the archive's sha256; the image by GitHub's digest of the asset,
+      the same as `SHA256SUMS`, and its 2 attestations; `SHA256SUMS` itself is not attested, as
+      in 1.1.2: the workflow attests the files it lists)
+- [x] FIBER Setup names 1.1.3 (its catalog, its preview, the screenshots; `image/components.yaml`
+      is the tag's, byte for byte): `c6b36b6`, CI green on Windows, macOS and Linux (49035366458)
+
+- Needs: T66 (`d59826e`).
+- Done when: release 1.1.3 is published, its files check out, and FIBER Setup names it.
 
 ## Decisions ahead
 
