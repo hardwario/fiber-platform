@@ -35,42 +35,69 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T65. Dependabot gone from the `hardwario` organization (D33) (M0)
+### T67. FIBER Setup's password hash: a salt of 16 characters (M1)
 
-State (2026-12-12): started at the maintainer's word ("completely evaporate Dependabot from all GH
-repos", and keep GitHub from turning it on; "All of it"). Found by a scan of all 154 repositories
-of the organization: `.github/dependabot.yml` in 4 (`ats-logger`, `enerooo-spark`,
-`fiber-platform`, `tower`); 50 open Dependabot pull requests in 6 (`bch-hub-web` 20,
-`cooper-quick` 9, `ats-logger` 8, `enerooo-spark` 6, `tower` 5, `fiber-platform` 2) and one more
-`dependabot/` branch in `flango`; alerts on in 62, security updates on in 31. The organization has
-no default security configuration; GitHub's "GitHub recommended" (alerts on) exists, not enforced,
-not the default. An enforced configuration keeps alerts and security updates off; nothing keeps a
-`dependabot.yml` out of a repository someone can write to. Done the same day: the pull requests
-and branches, the four files, alerts and security updates off repository by repository. Left: the
-enforced configuration, which needs the `admin:org` scope the `gh` token does not have. The
-organization's older settings for new repositories (alerts, security updates, dependency graph)
-are already off.
+State (2026-12-12): found while T66 needed `sudo` on `fiber-19cb4010`, written today by a FIBER
+Setup built from its `main` ("1.3.2" in `user-data`) with `fiber` / `hardwario`: `sudo` refuses
+`hardwario`. Cause: since FIBER Setup's dependency update `9355f01` (2026-12-07), sha-crypt 0.6's
+`hash_password` makes a salt of 16 random bytes, 22 characters, and writes all 22 into the hash;
+SHA-512-crypt uses at most 16 (the crate computes over those 16 too). `crypt` on the FIBER
+(libxcrypt) gives back the hash with the 16-character salt, which is not the string stored, so
+every password is refused: `sudo`, the console, SSH with a password. Checked on the FIBER: the hash
+part from `crypt("hardwario", "$6$rounds=5000$<first 16>$")` is the one FIBER Setup wrote. Only
+SSH with a key gets in, and nothing else gives root on that unit (no rule without a password).
+No release has it: v1.3.2 (2026-12-06) is before `9355f01`, with sha-crypt 0.5. The fix: 12
+random bytes for the salt (16 characters), through `hash_password_with_salt`. Committed and
+pushed in FIBER Setup as `d48da65` at the maintainer's word; CI green on Linux, macOS and
+Windows (49021529802). Next: the maintainer writes `fiber-19cb4010` again with a build of FIBER
+Setup's `main`; then `sudo` there, and T66 goes on.
 
-- [x] The decision written down (D33)
-- [x] The 50 open Dependabot pull requests closed with a comment, their branches deleted (51 with
-      `flango`'s, which had no pull request and only Dependabot's commit, `5039399`) (2026-12-12)
-- [x] `.github/dependabot.yml` deleted in `ats-logger`, `enerooo-spark`, `fiber-platform`, `tower`;
-      here also the three sentences that name Dependabot (`AGENTS.md`, `ci.yml`,
-      `docs/firmware/radio-compat.md`). The first three by a commit on `main` each through the
-      API (`8a10060`, `4ee92d0`, `ea3eab6`); this one with this task's commit
-- [x] Alerts and security updates off in each of the 62 repositories that had them, through the
-      API (security updates first, then alerts), none refused (2026-12-12)
-- [ ] The organization's security configuration "No Dependabot": alerts and security updates off,
-      enforced, on every repository, the default for new ones. Refused (403): the `gh` token has
-      `repo` but not `admin:org`; waits for the maintainer (`gh auth refresh -h github.com -s
-      admin:org`, or Settings > Code security > Configurations on the organization)
-- [x] Checked by the scan again (154 repositories): no config file but this repository's (gone with
-      this commit), no open pull request, no `dependabot/` branch, alerts and security updates off
-      everywhere
-- [ ] Committed here, CI green
+- [x] The fix in `crates/fiber-setup-core/src/firstboot.rs`, with a test against a hash made by
+      libxcrypt (and OpenSSL) for the same salt: the hash of "hardwario" with the salt
+      `FIBER-Setup!` is taken by `crypt` on `fiber-19cb4010`, and `openssl passwd -6` (4.1.0)
+      makes the same (2026-12-12)
+- [x] FIBER Setup's checks (`cargo fmt`, `clippy -D warnings`, `cargo test`: 108 passed,
+      `npm run check`, `npm test`: 29 passed) (2026-12-12)
+- [x] Committed in FIBER Setup, CI green (`d48da65`, 49021529802, 2026-12-12)
+- [ ] `fiber-19cb4010` written again with the fix: `sudo` takes the password
 
-- Done when: no repository of the organization has Dependabot's file, pull requests, branches,
-  alerts or security updates, and a new repository starts without them.
+- Done when: a FIBER written by FIBER Setup's `main` takes its password for `sudo`.
+
+### T66. The battery's voltage while the FIBER runs on it (M2)
+
+State (2026-12-12): started at the maintainer's report. On `fiber-19cb4010` (release 1.1.2, a
+Li-Ion cell), with PoE pulled, the Power page and `fiber power` show the input right (0.06 to
+0.14 V) and the battery wrong: 22.5 V, rising to 23.1 V within the hour as the cell runs down.
+On PoE both were right (the cell read 3.75 V while charging, 2026-11-23). Worked out from the
+agent's formula (`agent/src/agent/power.rs`): the battery's pin can never read above the supply,
+so the battery can never show above about 6.6 V unless the reference's count (`vref`) is far too
+low. To show 23 V with a cell near 3.7 V it must be about 250 instead of about 1500, so the agent
+takes the supply for about 19 V. The 3.3 V rail is the CM4's own on battery as on PoE
+([`docs/hardware.md`](docs/hardware.md), "Power"), and `VREF+` is on it. So the south bridge's
+reading of `VREFINT` goes wrong on battery, or the conversions are mixed up; which one is not
+known yet. Read so far: the firmware's loop (`firmware/south/src/main.rs`: `vbat`, `vin`, then
+`vref`, one conversion each, 640.5 cycles, once a second) and embassy-stm32 0.6.0's C0 driver
+(`src/adc/c0.rs`: channel 10 is `VREFINT`, 9 the temperature sensor, `PA11` 11, `PA12` 12; it
+"clears" `CCRDY` by writing 0 to a bit that is cleared by writing 1, so it waits for the channel
+change only once, at the first conversion). Neither MQTT nor the command line shows the raw
+counts; reading them on the FIBER (strace on the agent, or the south link with the agent stopped)
+needs `sudo`, and the password `hardwario` is refused on this unit. Upstream embassy (main, the
+unified ADC driver of 2026-09) clears `CCRDY` the right way and also adds 1 to the calibration
+factor as RM0444 asks; neither explains a count 6 times too low. A decoder for an strace of the
+agent is on the FIBER as `/tmp/south_counts.py` (tested on a made-up frame only):
+`sudo timeout 6 strace -f -y -xx -s 4096 -e trace=read -p "$(pidof fiber)" 2> /tmp/south.strace`,
+then `python3 -I /tmp/south_counts.py 1662 < /tmp/south.strace`. Next: that, on battery and on
+PoE. Waits for T67: the password is `hardwario`, but FIBER Setup wrote a hash no one can log in
+with, so `sudo` works on this unit only after it is written again.
+
+- [ ] The raw counts (`vbat`, `vin`, `vref`) on battery and on PoE, from `fiber-19cb4010`
+- [ ] The cause found and written down here
+- [ ] Fixed (the firmware, or the agent if it is the formula), with a test that holds it
+- [ ] Seen right on a FIBER on battery and on PoE, written into
+      [`docs/bench-checks.md`](docs/bench-checks.md)
+
+- Done when: a FIBER on its battery shows the cell's voltage (within 0.1 V of a meter, if one is
+  at hand), and on PoE as before.
 
 ### T33. Retire the earlier repositories (M7)
 
@@ -2808,6 +2835,50 @@ it.
 
 - Needs: T63 (`35a3a3b`).
 - Done when: release 1.1.2 is published, its files check out, and FIBER Setup names it.
+
+### T65. Dependabot gone from the `hardwario` organization (D33) (M0)
+
+Done 2026-12-12: no repository of the organization has Dependabot's file, pull requests,
+branches, alerts or security updates (`cb92151` here, CI green 49018068548), and new repositories
+start without them through the organization's settings for new repositories. No enforced
+configuration, at the maintainer's word (below).
+State (2026-12-12): started at the maintainer's word ("completely evaporate Dependabot from all GH
+repos", and keep GitHub from turning it on; "All of it"). Found by a scan of all 154 repositories
+of the organization: `.github/dependabot.yml` in 4 (`ats-logger`, `enerooo-spark`,
+`fiber-platform`, `tower`); 50 open Dependabot pull requests in 6 (`bch-hub-web` 20,
+`cooper-quick` 9, `ats-logger` 8, `enerooo-spark` 6, `tower` 5, `fiber-platform` 2) and one more
+`dependabot/` branch in `flango`; alerts on in 62, security updates on in 31. The organization has
+no default security configuration; GitHub's "GitHub recommended" (alerts on) exists, not enforced,
+not the default. An enforced configuration keeps alerts and security updates off; nothing keeps a
+`dependabot.yml` out of a repository someone can write to. Done the same day: the pull requests
+and branches, the four files, alerts and security updates off repository by repository. Left: the
+enforced configuration, which needs the `admin:org` scope the `gh` token does not have. The
+organization's older settings for new repositories (alerts, security updates, dependency graph)
+are already off.
+
+- [x] The decision written down (D33)
+- [x] The 50 open Dependabot pull requests closed with a comment, their branches deleted (51 with
+      `flango`'s, which had no pull request and only Dependabot's commit, `5039399`) (2026-12-12)
+- [x] `.github/dependabot.yml` deleted in `ats-logger`, `enerooo-spark`, `fiber-platform`, `tower`;
+      here also the three sentences that name Dependabot (`AGENTS.md`, `ci.yml`,
+      `docs/firmware/radio-compat.md`). The first three by a commit on `main` each through the
+      API (`8a10060`, `4ee92d0`, `ea3eab6`); this one with this task's commit
+- [x] Alerts and security updates off in each of the 62 repositories that had them, through the
+      API (security updates first, then alerts), none refused (2026-12-12)
+- [x] The organization's security configuration "No Dependabot": not made. First refused (403,
+      no `admin:org`); with the scope, GitHub refused a configuration that leaves secret scanning
+      as it is (422: on the Team plan, without Secret Protection, every secret scanning setting
+      must be off). Enforced, it would have taken secret scanning and push protection from
+      `tower`, the one repository of 154 that has them. The maintainer chose no lock (2026-12-12):
+      the organization's settings for new repositories keep Dependabot alerts, security updates
+      and the dependency graph off; a repository's admin can still turn them on by hand
+- [x] Checked by the scan again (154 repositories): no config file but this repository's (gone with
+      this commit), no open pull request, no `dependabot/` branch, alerts and security updates off
+      everywhere
+- [x] Committed here, CI green (`cb92151`, CI run 49018068548, 2026-12-12)
+
+- Done when: no repository of the organization has Dependabot's file, pull requests, branches,
+  alerts or security updates, and a new repository starts without them.
 
 ## Decisions ahead
 
