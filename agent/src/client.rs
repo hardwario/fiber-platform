@@ -1108,8 +1108,8 @@ mod tests {
         assert_eq!(ports_line(&some), "1 2 4 5 6 7 8 on, 3 off");
         let power = json!({"source": "poe", "input": 12.08, "battery": 4.1});
         assert_eq!(power_line(Some(&power)), "PoE, input 12.08 V, battery 4.10 V");
-        let power = json!({"source": "poe", "input": 13.62, "battery": null});
-        assert_eq!(power_line(Some(&power)), "PoE, input 13.62 V, no battery");
+        let power = json!({"source": "poe", "input": 12.07, "battery": null});
+        assert_eq!(power_line(Some(&power)), "PoE, input 12.07 V, no battery");
         assert_eq!(
             power_line(Some(&json!({"source": "unknown", "input": null}))),
             "not known"

@@ -103,7 +103,7 @@ with the time in UTC, until Ctrl+C.
 
 ```
 $ fiber power
-Power       PoE, input 13.62 V, no battery
+Power       PoE, input 12.07 V, no battery
 ```
 
 ### `fiber ports [on|off|cycle] [PORT...] [--seconds N]`

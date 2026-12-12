@@ -36,7 +36,8 @@ pub struct Volts {
 }
 
 /// Below this the battery is not there: a Li-Ion cell that works never reads under 2.5 V. With no
-/// cell fitted the FIBER on the bench read 1.7 V (2026-11-19).
+/// cell fitted the FIBER on the bench read 1.7 V (2026-11-19), about 10 % high, as the reference
+/// was switched off then (T66).
 pub const NO_BATTERY_BELOW: f64 = 2.0;
 
 impl Volts {
@@ -239,12 +240,12 @@ mod tests {
         let at = |input| Volts { input, battery: 4.0 };
         assert_eq!(average.add(at(13.0)).input, 13.0);
         assert!((average.add(at(13.2)).input - 13.1).abs() < 1e-9);
-        // Noise of 0.13 V around 13.6 V moves the average by less than 0.05 V.
+        // Noise of 0.13 V around 12.1 V moves the average by less than 0.05 V.
         let mut average = Average::default();
         let mut power = Power::default();
-        power.update(Some(average.add(at(13.6))));
+        power.update(Some(average.add(at(12.1))));
         for i in 0..40 {
-            let noisy = 13.6 + if i % 2 == 0 { 0.065 } else { -0.065 };
+            let noisy = 12.1 + if i % 2 == 0 { 0.065 } else { -0.065 };
             let shown = average.add(at(noisy));
             assert!(!power.moved(Some(shown)), "reading {i}: {shown:?}");
         }
@@ -260,7 +261,10 @@ mod tests {
 
     #[test]
     fn no_cell_below_two_volts() {
-        let v = |battery| Volts { input: 13.6, battery };
+        let v = |battery| Volts {
+            input: 12.07,
+            battery,
+        };
         assert_eq!(v(1.7).cell(), None);
         assert_eq!(v(1.99).cell(), None);
         assert_eq!(v(2.0).cell(), Some(2.0));

@@ -786,7 +786,7 @@ mod tests {
         let mut screen = Screen::default();
         let mut facts = facts();
         facts.thermometers.truncate(1);
-        facts.volts = Some((13.62, None));
+        facts.volts = Some((12.07, None));
         screen.view = View::Page(2);
         same_as_stored("page-power-no-battery", &draw(&mut screen, &facts));
         screen.view = View::Page(3);

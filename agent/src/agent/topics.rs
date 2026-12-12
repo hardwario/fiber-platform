@@ -162,12 +162,12 @@ mod tests {
         );
         // No cell fitted: the pin reads a little, which is no battery.
         state.power.update(Some(Volts {
-            input: 13.62,
+            input: 12.07,
             battery: 1.7,
         }));
         assert_eq!(
             power(&state, 5).to_string(),
-            r#"{"battery":null,"input":13.62,"source":"poe","ts":5}"#
+            r#"{"battery":null,"input":12.07,"source":"poe","ts":5}"#
         );
         state.ports = 0b11;
         assert_eq!(

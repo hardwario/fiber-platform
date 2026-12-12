@@ -90,8 +90,8 @@ Result: not answered yet. A RAK5146 USB card in the slot (2026-11-19, evening), 
 with the CM4's pull-down (reads low), nothing on the USB-B socket (so the USB switch gives the bus
 to the card): `lsusb` shows only the root hub. **The card has no power on this unit:** its 3.3 V
 comes from its own converter (`U27`, TPS62933, at least 3.8 V in) whose input is `BAT+`, the
-charger's battery node, and the unit has no cell (`fiber power`: input 13.62 V from PoE, no
-battery). Pin 22 was not driven; next with a charged cell fitted.
+charger's battery node, and the unit has no cell (`fiber power`: input 13.62 V from PoE, about
+10 % high until T66, no battery). Pin 22 was not driven; next with a charged cell fitted.
 
 2026-11-23, a second unit (`fiber-19cb4010`, serial `1000000019cb4010`) with a cell and a RAK5146
 USB card, written by FIBER Setup with 1.0.1 and `hardware.minipcie: rak5146` (which drives nothing
@@ -346,4 +346,12 @@ More that the bench showed (2026-11-19), with the platform installed:
   the south bridge's next image at its first try. Keep a debug probe off the south bridge on a
   FIBER whose firmware the agent should still be able to write.
 - **The voltages** with that fixed: input 13.6 V, battery 1.7 V (no cell fitted, by the look of
-  it). The input's readings spread over 0.13 V. Not checked with a meter.
+  it). The input's readings spread over 0.13 V. Not checked with a meter. Both read about 10 %
+  high: the reference was switched off (below), so the PoE rail is about 12.1 V.
+- **The voltages with the reference on** (2026-12-12, `fiber-19cb4010` with a Li-Ion cell, T66):
+  until then the south bridge's firmware never switched on its `VREFINT` (stm32-metapac 21.0.0
+  puts `ADC_CCR` 8 bytes too high), so channel 10 read a floating input: about 1353 on PoE, where
+  about 1511 is right, and 236 on battery, which showed the battery at 20.85 V. With the fixed
+  firmware, read through an strace of the agent: the reference 1512 to 1516 on PoE and on
+  battery, so a supply of 3.30 V; on PoE the input 12.07 V and the cell 3.25 V, charging; on
+  battery the cell 3.17 V and the input 0.03 V. Not checked with a meter.
