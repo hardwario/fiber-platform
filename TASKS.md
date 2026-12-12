@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -34,6 +34,30 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
+
+### T69. Release 1.1.3: the battery reads right on battery (M1)
+
+State (2026-12-12): started at the maintainer's word ("commit + push + make the new platform
+release"). 1.1.3, a patch: what it brings since 1.1.2 is T66, the south bridge's voltage
+reference switched on (`350f022`) and no voltage shown while the supply reads outside 3.0 to
+3.6 V (`43a05ab`); a FIBER on its battery shows the cell again, not about 22 V. The rest since
+1.1.2 is the repository's own (Dependabot gone, T65; `TASKS.md`). The base stays Raspberry Pi OS
+Lite of 2026-12-05. `main` is pushed (`37e38ce`). `just check` on the version change passed, but
+`cargo audit` warned that `serde`, `serde_core` and `serde_derive` 1.0.229 are yanked (since 1.0.230
+came out on 2026-12-08), in every lock file: moved to 1.0.230 first, in a commit of its own, as
+T63 did for `pin-project-lite`. Next: that commit, then the version commit.
+
+- [ ] CI green on `main` (`37e38ce`)
+- [ ] `serde`, `serde_core`, `serde_derive` 1.0.230 in every lock file (the root, both firmwares,
+      `examples/rust`, `hil/radio-spike`); `just check`; CI green
+- [ ] The version commit: 1.1.3 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it
+- [ ] The release workflow's dry run on it: the release and the image built and tried
+- [ ] Tagged `v1.1.3`; published, its files checked against `SHA256SUMS` and their attestations
+- [ ] FIBER Setup names 1.1.3 (its catalog, its preview, the screenshots); CI green
+
+- Needs: T66 (`d59826e`).
+- Done when: release 1.1.3 is published, its files check out, and FIBER Setup names it.
 
 ### T33. Retire the earlier repositories (M7)
 
