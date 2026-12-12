@@ -20,11 +20,11 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T57, T60, T61, T64 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
-| M2 | The agent's core and the south bridge | T13 to T18, T66 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
-| M5 | The north bridge | T22 to T27, T47, T53 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
+| M5 | The north bridge | T22 to T27, T47, T53, T68 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
 | M6 | Bluetooth | T28, T29 | A phone puts a FIBER on Wi-Fi |
 | M7 | Documentation and polish | T30 to T33 | A new user gets from the box to a thermometer in a flow with the documentation alone |
 
@@ -105,25 +105,6 @@ settings rewritten).
 - Needs: T9; D32 (2026-12-06).
 - Done when: the converge test holds the steps above, and on a FIBER a gateway pointed at its
   address on UDP 1700 (its Gateway ID added in ChirpStack) shows uplinks.
-
-### T55. Wi-Fi power saving off (M1)
-
-State (2026-12-06): started at the maintainer's word (D31). The `base` role writes
-`/etc/NetworkManager/conf.d/fiber-wifi.conf` (`wifi.powersave = 2`, for the next activation) and,
-on a FIBER being applied (not in the image's chroot), turns it off at once with `iw` where there
-is a `wlan0`, without dropping the link. `just lint-ansible` and the converge test pass on the
-computer (its container has no NetworkManager, so the file itself is written only on Raspberry
-Pi OS: in the ready-made image and on a FIBER). Next: CI, then a FIBER with the next release.
-
-- [x] The role: the file in `install.yml` (only where NetworkManager is), the `iw` step guarded;
-      `disable.yml` takes the file away
-- [x] `provision/footprint.yaml` and `docs/provisioning.md` (the `base` role's list)
-- [ ] `just lint-ansible`, the converge test, `just check`; committed, CI green
-- [ ] On a FIBER, with the next release: `iw dev wlan0 get power_save` says off after an apply and
-      after a restart
-
-- Needs: D31 (2026-12-06).
-- Done when: a FIBER on Wi-Fi has power saving off after an apply and after a restart.
 
 ### T2. Bench checks on a FIBER (M0)
 
@@ -1175,7 +1156,36 @@ Its tasks, T4 to T12, are in progress or done.
 Done when: a unit with the earlier south bridge firmware is flashed by the agent on its own; a
 power cut in the middle of flashing recovers; stopping the agent shows the fallback LED pattern.
 
-Its tasks, T13 to T18, are in progress or done.
+Its tasks, T13 to T18, are in progress or done; T68 is ahead.
+
+#### T68. The next embassy release in both firmwares (M2, M5)
+
+Both firmwares are on embassy-stm32 0.6.0 (2026-03-20), with stm32-metapac 21.0.0,
+embassy-executor 0.10.0, embassy-time 0.5.1 and embassy-sync 0.8.0: the newest release on
+crates.io on 2026-12-12. Upstream `main` is far ahead (its ADC driver written again in 2026-09),
+but it takes stm32-metapac from git; we stay on releases. Moving is a task of its own, as the
+TOWER pin is, never part of another change. What 0.6.0 gets wrong for us, fixed upstream:
+`VREFEN` written 8 bytes past `ADC_CCR` on the C0 (T66: the firmware sets it itself,
+`firmware/south/src/main.rs`; fixed in stm32-data's pull request 793, in no release yet), `CCRDY`
+"cleared" by writing 0, so the driver waits for a channel change only once, and the C0's
+calibration factor not raised by 1 (about one count). TOWER's own firmware is on 0.6.0 too. The
+TOWER crates we take do not depend on embassy, so the pin does not hold this back.
+
+- [ ] The release out on crates.io (embassy-stm32 0.7 or later); its changelog read for what the
+      two firmwares use: the ADC, the USART, the radio's SPI, GPIO, the watchdog, flash and the
+      time driver, on the C0 and the WL
+- [ ] Every embassy crate of both firmwares moved together, with the stm32-metapac the release
+      names; `rust-toolchain.toml` and the workflows only if it needs a newer Rust
+- [ ] The south bridge: the `VREFEN` workaround gone if the release has stm32-data's fix, kept
+      otherwise; its image still under 24 KB
+- [ ] `just check` (both firmwares' fmt, clippy, rustdoc and size)
+- [ ] On the bench: the south bridge's LEDs, ports and voltages (the reference about 1510, on PoE
+      and on battery); both Core Modules pair and their events arrive; a long run without a fault
+      (as in T27)
+
+- Needs: the release. Best together with or after TOWER's own firmware moving to it, where the
+  radio's timing is tried.
+- Done when: both firmwares build on the new release and the bench checks above hold on a FIBER.
 
 ### M3. Thermometers
 
@@ -1191,7 +1201,7 @@ the pages. Held on a FIBER (2026-11-19); its tasks, T20 and T21, are done.
 Done when: two TOWER Core Modules at the pinned revision pair with the FIBER, their events arrive
 on MQTT and a `set` reaches them; at least 99 % of frames are acknowledged at the first try;
 replays are refused after a restart of either side; 24 hours pass without a fault. Its tasks, T22
-to T27 and T47, are in progress or done; T53 is ahead.
+to T27 and T47, are in progress or done; T53 and T68 are ahead.
 
 
 #### T53. The north bridge serves other nodes while one pairs (M5)
@@ -2834,8 +2844,7 @@ SSH with a key gets in, and nothing else gives root on that unit (no rule withou
 No release has it: v1.3.2 (2026-12-06) is before `9355f01`, with sha-crypt 0.5. The fix: 12
 random bytes for the salt (16 characters), through `hash_password_with_salt`. Committed and
 pushed in FIBER Setup as `d48da65` at the maintainer's word; CI green on Linux, macOS and
-Windows (49021529802). Next: the maintainer writes `fiber-19cb4010` again with a build of FIBER
-Setup's `main`; then `sudo` there, and T66 goes on.
+Windows (49021529802). The maintainer wrote `fiber-19cb4010` again with it the same evening.
 
 - [x] The fix in `crates/fiber-setup-core/src/firstboot.rs`, with a test against a hash made by
       libxcrypt (and OpenSSL) for the same salt: the hash of "hardwario" with the salt
@@ -2847,6 +2856,32 @@ Setup's `main`; then `sudo` there, and T66 goes on.
 - [x] `fiber-19cb4010` written again with the fix: `sudo` takes the password (2026-12-12)
 
 - Done when: a FIBER written by FIBER Setup's `main` takes its password for `sudo`.
+
+### T55. Wi-Fi power saving off (M1)
+
+Done 2026-12-12: on `fiber-19cb4010` (release 1.1.2, on Wi-Fi) `iw dev wlan0 get power_save` says
+off after the first start's apply and after a restart; the Wi-Fi connection leaves power saving at
+its default, so the file decides. Code `33cdfc3`.
+State (2026-12-12): finishing it at the maintainer's word ("can you finish T55?"). Committed as
+`33cdfc3` (2026-12-06), in every release since 1.0.2. Its CI run (47612757827) failed only in
+`cargo audit` (RUSTSEC-2026-0620, `curve25519-dalek`, fixed by T56 in `0219a2a` the same day); fmt,
+clippy, the tests, both firmwares and the arm64 containers (the converge test) passed. Seen on
+`fiber-19cb4010` (release 1.1.2, ready-made image, written again today, on Wi-Fi): the file is
+there, `iw dev wlan0 get power_save` says off, and the first start's apply skipped its `iw` step
+because power saving was already off (NetworkManager took the file from the image at the start).
+Restarted it at 22:23 (`systemctl reboot`): back in 35 s, power saving off, the agent, Mosquitto
+and Node-RED running.
+
+- [x] The role: the file in `install.yml` (only where NetworkManager is), the `iw` step guarded;
+      `disable.yml` takes the file away
+- [x] `provision/footprint.yaml` and `docs/provisioning.md` (the `base` role's list)
+- [x] `just lint-ansible`, the converge test, `just check`; committed (`33cdfc3`); CI green but
+      for `cargo audit`'s new advisory, fixed by T56 (`0219a2a`)
+- [x] On a FIBER, with the next release: `iw dev wlan0 get power_save` says off after an apply and
+      after a restart (`fiber-19cb4010`, 1.1.2, 2026-12-12)
+
+- Needs: D31 (2026-12-06).
+- Done when: a FIBER on Wi-Fi has power saving off after an apply and after a restart.
 
 ### T66. The battery's voltage while the FIBER runs on it (M2)
 
