@@ -295,6 +295,16 @@ async fn main(spawner: Spawner) {
     let mut vbat = p.PA11;
     let mut vin = p.PA12;
     let mut vref = adc.enable_vrefint();
+    // `enable_vrefint` sets `VREFEN` where stm32-metapac 21.0.0 puts `ADC_CCR`, 0x4001_2710; ST's
+    // header has it at 0x4001_2708, the ADC's base plus 0x308. So the reference stayed off, and
+    // channel 10 read a floating input: on a FIBER about 1353 on PoE and 236 on its battery, not
+    // about 1511 (TASKS.md, T66, 2026-12-12). Here the PAC's common block starts 8 bytes lower, so
+    // its `ccr()` is the real register. Embassy's prescaler went astray the same way, but it meant
+    // 1, the reset value, for the 12 MHz system clock. Fixed upstream in stm32-data (pull request
+    // 793, 2026-05-16), not yet in a release of embassy-stm32: drop this with the first that has it.
+    // SAFETY: the ADC's common register, written here once, before any conversion.
+    let common = unsafe { pac::adccommon::AdcCommon::from_ptr(0x4001_2700 as *mut ()) };
+    common.ccr().modify(|w| w.set_vrefen(true));
 
     let mut watchdog = IndependentWatchdog::new(p.IWDG, 2_000_000);
     watchdog.unleash();

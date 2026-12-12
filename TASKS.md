@@ -35,34 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T67. FIBER Setup's password hash: a salt of 16 characters (M1)
-
-State (2026-12-12): found while T66 needed `sudo` on `fiber-19cb4010`, written today by a FIBER
-Setup built from its `main` ("1.3.2" in `user-data`) with `fiber` / `hardwario`: `sudo` refuses
-`hardwario`. Cause: since FIBER Setup's dependency update `9355f01` (2026-12-07), sha-crypt 0.6's
-`hash_password` makes a salt of 16 random bytes, 22 characters, and writes all 22 into the hash;
-SHA-512-crypt uses at most 16 (the crate computes over those 16 too). `crypt` on the FIBER
-(libxcrypt) gives back the hash with the 16-character salt, which is not the string stored, so
-every password is refused: `sudo`, the console, SSH with a password. Checked on the FIBER: the hash
-part from `crypt("hardwario", "$6$rounds=5000$<first 16>$")` is the one FIBER Setup wrote. Only
-SSH with a key gets in, and nothing else gives root on that unit (no rule without a password).
-No release has it: v1.3.2 (2026-12-06) is before `9355f01`, with sha-crypt 0.5. The fix: 12
-random bytes for the salt (16 characters), through `hash_password_with_salt`. Committed and
-pushed in FIBER Setup as `d48da65` at the maintainer's word; CI green on Linux, macOS and
-Windows (49021529802). Next: the maintainer writes `fiber-19cb4010` again with a build of FIBER
-Setup's `main`; then `sudo` there, and T66 goes on.
-
-- [x] The fix in `crates/fiber-setup-core/src/firstboot.rs`, with a test against a hash made by
-      libxcrypt (and OpenSSL) for the same salt: the hash of "hardwario" with the salt
-      `FIBER-Setup!` is taken by `crypt` on `fiber-19cb4010`, and `openssl passwd -6` (4.1.0)
-      makes the same (2026-12-12)
-- [x] FIBER Setup's checks (`cargo fmt`, `clippy -D warnings`, `cargo test`: 108 passed,
-      `npm run check`, `npm test`: 29 passed) (2026-12-12)
-- [x] Committed in FIBER Setup, CI green (`d48da65`, 49021529802, 2026-12-12)
-- [ ] `fiber-19cb4010` written again with the fix: `sudo` takes the password
-
-- Done when: a FIBER written by FIBER Setup's `main` takes its password for `sudo`.
-
 ### T66. The battery's voltage while the FIBER runs on it (M2)
 
 State (2026-12-12): started at the maintainer's report. On `fiber-19cb4010` (release 1.1.2, a
@@ -84,14 +56,65 @@ counts; reading them on the FIBER (strace on the agent, or the south link with t
 needs `sudo`, and the password `hardwario` is refused on this unit. Upstream embassy (main, the
 unified ADC driver of 2026-09) clears `CCRDY` the right way and also adds 1 to the calibration
 factor as RM0444 asks; neither explains a count 6 times too low. A decoder for an strace of the
-agent is on the FIBER as `/tmp/south_counts.py` (tested on a made-up frame only):
-`sudo timeout 6 strace -f -y -xx -s 4096 -e trace=read -p "$(pidof fiber)" 2> /tmp/south.strace`,
-then `python3 -I /tmp/south_counts.py 1662 < /tmp/south.strace`. Next: that, on battery and on
-PoE. Waits for T67: the password is `hardwario`, but FIBER Setup wrote a hash no one can log in
-with, so `sudo` works on this unit only after it is written again.
+agent was written (tested on frames made by hand). T67 is done, so `sudo` works here.
 
-- [ ] The raw counts (`vbat`, `vin`, `vref`) on battery and on PoE, from `fiber-19cb4010`
-- [ ] The cause found and written down here
+The counts on PoE (2026-12-12, about 22:00, the cell charging), read with
+`sudo timeout 12 strace -ttt -ff -o /tmp/south -y -xx -s 4096 -e trace=read -p "$(pidof fiber)"`
+and `python3 -I south_counts.py /tmp/south.*` (with `-xx` strace writes the path in hex too;
+the decoder is in the FIBER's home directory as `~fiber/south_counts.py` until the next
+write): 11 statuses, no frame damaged, `vbat` 2031 to 2037, `vin` 2555 to 2564, `vref` 1349 to
+1358, `VREFINT_CAL` 1662. Shown: input 13.47 V, battery 3.65 V, from a supply worked out as
+3.69 V. On a supply of 3.3 V the reference would read about 1511, so `vref` reads about 10 %
+low already on PoE; taken at 3.3 V, the input is 12.07 V (the Ag9712S makes 12 V) and the
+battery 3.28 V. Not checked with a meter yet.
+
+On battery (the same evening, PoE pulled; 19 statuses, none damaged): `vbat` 1997 to 2014,
+`vin` 21 falling to 6 (the rail's capacitors), `vref` 232 to 241; shown: battery 20.85 V.
+`vbat` hardly moves between PoE and battery, so the supply is steady; only `vref` falls, to a
+sixth. Both cases fit one line: `vref` = 0.44 x `vin` + 232 (PoE 1358, read 1353; battery 236,
+read 236). So the conversion of channel 10 acts like a floating input that keeps 44 % of the
+previous conversion's charge (`vin`, converted just before it) and drifts to about 0.33 V, not
+like a 1.21 V reference: `VREFINT` looks switched off. `vbat`, converted after `vref`, shows
+no such carry-over. The lead: stm32-metapac 21.0.0 puts `ADC1_COMMON` at `0x4001_2708` and
+its `CCR` at `+0x08`, so embassy's `enable_vrefint` sets `VREFEN` at `0x4001_2710`; if
+`ADC_CCR` is at `0x4001_2708` (offset `0x308` from the ADC), `VREFEN` is never set.
+Confirmed: ST's headers (`stm32c031xx.h` and `stm32g031xx.h`, `cmsis-device-c0` and `-g0`)
+have `ADC1_COMMON_BASE` at `0x4001_2708` with `CCR` its only member, and the built firmware
+writes `VREFEN` and `PRESC` at `[0x4001_2708 + 8]`. The prescaler is not hurt: embassy meant
+1, the reset value, for the 12 MHz system clock. The G0 chips have the same address in the
+PAC. The fix (in the working tree, not committed): `firmware/south/src/main.rs` sets `VREFEN`
+through the PAC's `AdcCommon` placed 8 bytes lower, so its `ccr()` is `0x4001_2708`; the
+disassembly shows the write there. `just check-south` passes (16252 bytes). Not on a FIBER
+yet. At the maintainer's word (2026-12-12, about 22:20): a `fiber` built here (agent 1.1.2)
+with the fixed south image (CRC `0xf7c425c2`) and the release's own north image
+(`0x63af2293`, cut out of 1.1.2's `fiber` by its CRC), so only the south bridge is flashed:
+the north image built on this Mac is `0xd2d147d8`, 1917 bytes of code apart from CI's, a
+build that is not the same across machines, not looked into yet. On `fiber-19cb4010` it
+replaces `/opt/fiber/releases/1.1.2/bin/fiber`; the release's program is kept beside it as
+`fiber.release`. To undo: put that back and restart `fiber-agent`, which flashes 1.1.2's
+south image (`0x1d6ace59`) again. Installed at 22:16 by the FIBER's clock: the agent flashed
+the south bridge by itself (`fiber firmware`: south `0xf7c425c2`, north `0x63af2293`, each
+the one carried). On PoE then (11 statuses): `vbat` 2018 to 2022, `vin` 2559 to 2562, `vref`
+1512 to 1515 (before: 1349 to 1358); supply 3.30 V; `fiber power`: input 12.07 V, battery
+3.25 V. On battery then (PoE pulled, 19 statuses, none damaged): `vbat` 1951 to 1963, `vin` 3
+to 5, `vref` 1512 to 1516 (before: 232 to 241); supply 3.30 V; `fiber power`: battery 3.17 V,
+input 0.03 V (before: battery 20.85 V). The fix holds on both. At the maintainer's word
+(2026-12-12): the fix committed; next, a guard in the agent that shows no voltage when the
+supply it works out is far from 3.3 V (also the test the task asks for), and the earlier
+figures that came from the wrong reference corrected. Not yet: a meter on the cell and the
+3.3 V rail, the bench check written down, a release. `fiber-19cb4010` keeps the program built
+here until a release carries the fix.
+
+Upstream (checked 2026-12-12): fixed in stm32-data by pull request 793 ("fix stm32c0 ADC CCR
+offset", merged 2026-05-16); since 2026-09-12 the C0 and G0 `CCR` is part of the ADC block
+(`perimap.yaml`). Not in a release: stm32-metapac 21.0.0 and embassy-stm32 0.6.0 (both
+2026-03-20) are the newest; embassy's `main` uses stm32-data of 2026-12-08, which has it. No
+issue in embassy names it. Nothing filed: there is nothing left to report. The workaround
+goes when the firmware moves to an embassy-stm32 release that has the fix.
+
+- [x] The raw counts (`vbat`, `vin`, `vref`) on battery and on PoE, from `fiber-19cb4010`, before
+      and after the fix (2026-12-12)
+- [x] The cause found and written down here (2026-12-12)
 - [ ] Fixed (the firmware, or the agent if it is the formula), with a test that holds it
 - [ ] Seen right on a FIBER on battery and on PoE, written into
       [`docs/bench-checks.md`](docs/bench-checks.md)
@@ -2879,6 +2902,38 @@ are already off.
 
 - Done when: no repository of the organization has Dependabot's file, pull requests, branches,
   alerts or security updates, and a new repository starts without them.
+
+### T67. FIBER Setup's password hash: a salt of 16 characters (M1)
+
+Done 2026-12-12: `fiber-19cb4010` written again by FIBER Setup's `main` with the fix
+(`d48da65`); `sudo` takes `hardwario`, and SSH with the password alone gets in (the
+maintainer's check).
+
+State (2026-12-12): found while T66 needed `sudo` on `fiber-19cb4010`, written today by a FIBER
+Setup built from its `main` ("1.3.2" in `user-data`) with `fiber` / `hardwario`: `sudo` refuses
+`hardwario`. Cause: since FIBER Setup's dependency update `9355f01` (2026-12-07), sha-crypt 0.6's
+`hash_password` makes a salt of 16 random bytes, 22 characters, and writes all 22 into the hash;
+SHA-512-crypt uses at most 16 (the crate computes over those 16 too). `crypt` on the FIBER
+(libxcrypt) gives back the hash with the 16-character salt, which is not the string stored, so
+every password is refused: `sudo`, the console, SSH with a password. Checked on the FIBER: the hash
+part from `crypt("hardwario", "$6$rounds=5000$<first 16>$")` is the one FIBER Setup wrote. Only
+SSH with a key gets in, and nothing else gives root on that unit (no rule without a password).
+No release has it: v1.3.2 (2026-12-06) is before `9355f01`, with sha-crypt 0.5. The fix: 12
+random bytes for the salt (16 characters), through `hash_password_with_salt`. Committed and
+pushed in FIBER Setup as `d48da65` at the maintainer's word; CI green on Linux, macOS and
+Windows (49021529802). Next: the maintainer writes `fiber-19cb4010` again with a build of FIBER
+Setup's `main`; then `sudo` there, and T66 goes on.
+
+- [x] The fix in `crates/fiber-setup-core/src/firstboot.rs`, with a test against a hash made by
+      libxcrypt (and OpenSSL) for the same salt: the hash of "hardwario" with the salt
+      `FIBER-Setup!` is taken by `crypt` on `fiber-19cb4010`, and `openssl passwd -6` (4.1.0)
+      makes the same (2026-12-12)
+- [x] FIBER Setup's checks (`cargo fmt`, `clippy -D warnings`, `cargo test`: 108 passed,
+      `npm run check`, `npm test`: 29 passed) (2026-12-12)
+- [x] Committed in FIBER Setup, CI green (`d48da65`, 49021529802, 2026-12-12)
+- [x] `fiber-19cb4010` written again with the fix: `sudo` takes the password (2026-12-12)
+
+- Done when: a FIBER written by FIBER Setup's `main` takes its password for `sudo`.
 
 ## Decisions ahead
 
