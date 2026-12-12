@@ -45,11 +45,12 @@ reference switched on (`350f022`) and no voltage shown while the supply reads ou
 Lite of 2026-12-05. `main` is pushed (`37e38ce`). `just check` on the version change passed, but
 `cargo audit` warned that `serde`, `serde_core` and `serde_derive` 1.0.229 are yanked (since 1.0.230
 came out on 2026-12-08), in every lock file: moved to 1.0.230 first, in a commit of its own, as
-T63 did for `pin-project-lite`. Next: that commit, then the version commit.
+T63 did for `pin-project-lite` (`8df4cff`, CI green 49030722348). Next: the version commit, its CI,
+the dry run.
 
-- [ ] CI green on `main` (`37e38ce`)
-- [ ] `serde`, `serde_core`, `serde_derive` 1.0.230 in every lock file (the root, both firmwares,
-      `examples/rust`, `hil/radio-spike`); `just check`; CI green
+- [x] CI green on `main` (`37e38ce`, 49030360659)
+- [x] `serde`, `serde_core`, `serde_derive` 1.0.230 in every lock file (the root, both firmwares,
+      `examples/rust`, `hil/radio-spike`); `just check`; CI green (`8df4cff`, 49030722348)
 - [ ] The version commit: 1.1.3 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
       green on it
 - [ ] The release workflow's dry run on it: the release and the image built and tried
