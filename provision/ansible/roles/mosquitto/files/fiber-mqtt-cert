@@ -1,0 +1,91 @@
+#!/bin/sh
+# The certificates of MQTT over TLS (mqtt.tls). Written by the FIBER platform (the mosquitto
+# role); docs/provisioning.md, "Mosquitto and Node-RED", says how it works.
+#
+# Makes the FIBER's own certificate authority once, and Mosquitto's certificate whenever it is
+# missing, not signed by that authority, not for the FIBER's name, or near its end. Prints what it
+# made, and nothing when all was in order. Run by every apply with mqtt.tls, which restarts
+# Mosquitto itself, and by fiber-mqtt-cert.timer (after each start, then weekly) with --restart.
+set -eu
+
+ca_key=/etc/fiber/secrets/mqtt-ca.key
+ca_crt=/etc/fiber/mqtt-ca.crt
+crt=/etc/mosquitto/certs/fiber-server.crt
+key=/etc/mosquitto/certs/fiber-server.key
+
+# Mosquitto's certificate lasts 825 days, the most Apple's TLS accepts, and is made again with
+# fewer than 90 left: the weekly timer has 12 weeks to do it. The authority lasts 10 years.
+server_days=825
+renew_days=90
+ca_days=3650
+
+restart=false
+case "${1:-}" in
+    --restart) restart=true ;;
+    "") ;;
+    *)
+        echo "usage: fiber-mqtt-cert [--restart]" >&2
+        exit 2
+        ;;
+esac
+
+name=$(hostname -s)
+umask 077
+
+# Runs a command, and shows what it said only when it fails: openssl talks on success too.
+quiet() {
+    if ! said=$("$@" 2>&1); then
+        printf '%s\n' "$said" >&2
+        exit 1
+    fi
+}
+
+# Mosquitto's certificate is there, matches its key, is signed by the authority, is for this
+# name, and has more than renew_days left.
+in_order() {
+    [ -s "$crt" ] && [ -s "$key" ] || return 1
+    openssl verify -CAfile "$ca_crt" -purpose sslserver -verify_hostname "$name.local" "$crt" \
+        > /dev/null 2>&1 || return 1
+    openssl x509 -in "$crt" -noout -checkend $((renew_days * 86400)) > /dev/null 2>&1 || return 1
+    [ "$(openssl x509 -in "$crt" -noout -pubkey 2> /dev/null)" = "$(openssl pkey -in "$key" -pubout 2> /dev/null)" ]
+}
+
+made=false
+
+if [ ! -s "$ca_key" ] || [ ! -s "$ca_crt" ]; then
+    [ -d "$(dirname "$ca_key")" ] || install -d -m 0700 "$(dirname "$ca_key")"
+    quiet openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days "$ca_days" \
+        -subj "/CN=$name MQTT CA" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
+        -keyout "$ca_key.new" -out "$ca_crt.new"
+    chmod 0644 "$ca_crt.new"
+    mv "$ca_key.new" "$ca_key"
+    mv "$ca_crt.new" "$ca_crt"
+    echo "Made the certificate authority $ca_crt."
+    made=true
+fi
+
+if ! in_order; then
+    csr="$crt.csr"
+    trap 'rm -f "$csr" "$crt.new" "$key.new"' EXIT
+    quiet openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
+        -subj "/CN=$name.local" \
+        -addext "subjectAltName=DNS:$name.local,DNS:$name" \
+        -addext "basicConstraints=critical,CA:FALSE" \
+        -addext "keyUsage=critical,digitalSignature" \
+        -addext "extendedKeyUsage=serverAuth" \
+        -keyout "$key.new" -out "$csr"
+    quiet openssl x509 -req -in "$csr" -CA "$ca_crt" -CAkey "$ca_key" -days "$server_days" \
+        -copy_extensions copy -out "$crt.new"
+    chgrp mosquitto "$key.new"
+    chmod 0640 "$key.new"
+    chmod 0644 "$crt.new"
+    mv "$key.new" "$key"
+    mv "$crt.new" "$crt"
+    echo "Made Mosquitto's certificate $crt for $name.local, for $server_days days."
+    made=true
+fi
+
+if $made && $restart; then
+    systemctl try-restart mosquitto
+fi

@@ -329,7 +329,7 @@ fn seed_writes_the_file_and_the_login_once() {
     root.write(
         "boot/firmware/fiber-seed.yaml",
         "schema: 1\ncomponents: {agent: true, node-red: false, base: true, mosquitto: true}\n\
-         settings: {mqtt: {lan: true}}\nlogin: {user: pi, password: \"s3cret: yes\"}\n",
+         settings: {mqtt: {lan: true, tls: true}}\nlogin: {user: pi, password: \"s3cret: yes\"}\n",
     );
     let (code, out, err) = root.run(&format!(
         "platform seed {}",
@@ -351,6 +351,10 @@ fn seed_writes_the_file_and_the_login_once() {
     );
     assert!(
         text.contains("\n    lan: true         # true: also listen on port 1884"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n    tls: true         # true: also listen on port 8883"),
         "{text}"
     );
     assert_eq!(

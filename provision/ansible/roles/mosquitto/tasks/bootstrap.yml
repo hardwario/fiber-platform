@@ -1,8 +1,19 @@
 ---
 # What is one FIBER's own, and what needs the running service.
-- name: The login for the network listener
-  ansible.builtin.import_tasks: lan.yml
-  when: fiber.settings.mqtt.lan
+- name: The login for the listeners for the network
+  ansible.builtin.import_tasks: login.yml
+  when: fiber.settings.mqtt.lan or fiber.settings.mqtt.tls
+
+- name: The certificates of MQTT over TLS
+  ansible.builtin.import_tasks: tls.yml
+  when: fiber.settings.mqtt.tls
+
+- name: Without MQTT over TLS, its certificate is not looked at
+  ansible.builtin.systemd_service:
+    name: fiber-mqtt-cert.timer
+    state: stopped
+    enabled: false
+  when: not fiber.settings.mqtt.tls
 
 - name: Mosquitto runs
   ansible.builtin.systemd_service:

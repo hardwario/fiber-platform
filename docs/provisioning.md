@@ -33,7 +33,7 @@ components:          # true: converge, false: stop and disable (data kept), abse
   agent: true
   node-red: true
 settings:
-  mqtt: { lan: false }
+  mqtt: { lan: false, tls: false }
   lorawan: { region: eu868 }
   hardware: { minipcie: none }       # none | lte | rak5146
 ```
@@ -41,7 +41,7 @@ settings:
 - **A component that is on brings up what it requires,** whether the file names it or not. A
   component that is on while something it requires is `false` is an error, and the file is
   refused with both names.
-- **Every setting has a default:** `mqtt.lan: false`, `lorawan.region: eu868` (the only region the
+- **Every setting has a default:** `mqtt.lan: false`, `mqtt.tls: false`, `lorawan.region: eu868` (the only region the
   `chirpstack` role sets up so far), `hardware.minipcie: none`.
 - **Strict values:** `true` and `false` only, not `yes` or `on`. An unknown key or component is
   named, with its line.
@@ -55,7 +55,8 @@ settings:
 | `/opt/fiber/current`, `previous` | Symlinks. A switch is one rename; the previous release stays for a rollback. |
 | `/usr/local/bin/fiber` | Symlink into `current` |
 | `/etc/fiber/platform.yaml` | The declared state |
-| `/etc/fiber/secrets/` | Root only: the seeded login (`login.json`), generated tokens |
+| `/etc/fiber/secrets/` | Root only: the seeded login (`login.json`), generated tokens, the key of the FIBER's certificate authority (`mqtt-ca.key`) |
+| `/etc/fiber/mqtt-ca.crt` | With `mqtt.tls`: the certificate of the FIBER's own certificate authority, which a client trusts |
 | `/opt/fiber/downloads/` | An archive while it is downloaded and checked; empty otherwise |
 | `/var/lib/fiber/` | State |
 | `/var/lib/fiber/platform/results.json` | The last result of each component: what it was brought to (`on` or `off`), `ok`, `failed` or `skipped`, when, and why. Written by `apply` as each component finishes; read by `fiber platform status` |
@@ -194,13 +195,37 @@ A role is `provision/ansible/roles/<name>/`. The `mosquitto` role shows the shap
 **Mosquitto** (the `mosquitto` role) is Debian's. Its own `mosquitto.conf` stays as it is; the
 platform writes `/etc/mosquitto/conf.d/fiber.conf`:
 
-- `mqtt.lan: false`: no listener there, so Mosquitto serves port 1883 on loopback only, without a
-  login.
-- `mqtt.lan: true`: `per_listener_settings true`, port 1883 on loopback without a login, and port
-  1884 on every interface with the login of `/etc/mosquitto/fiber-passwd` (owned by `mosquitto`,
-  readable by nobody else). That file is made once by `mosquitto_passwd`, from the login typed
-  into FIBER Setup, and never again: the owner changes the password with
-  `sudo mosquitto_passwd /etc/mosquitto/fiber-passwd <user>`.
+- **Neither `mqtt.lan` nor `mqtt.tls`:** no listener there, so Mosquitto serves port 1883 on
+  loopback only, without a login.
+- **Either of them:** `per_listener_settings true` and port 1883 on loopback without a login,
+  then the ports for the network, both with the login of `/etc/mosquitto/fiber-passwd`:
+  - `mqtt.lan: true`: port 1884, without encryption.
+  - `mqtt.tls: true`: port 8883, over TLS, with Mosquitto's certificate (below).
+
+  The password file (owned by `mosquitto`, readable by nobody else) is made once by
+  `mosquitto_passwd`, from the login typed into FIBER Setup, and never again: the owner changes
+  the password with `sudo mosquitto_passwd /etc/mosquitto/fiber-passwd <user>`.
+
+**MQTT over TLS** (`mqtt.tls`, T70) needs two certificates, both made on the FIBER by the script
+`fiber-mqtt-cert` of the role (`openssl`, ECDSA P-256):
+
+- **The FIBER's own certificate authority,** made once: its key `/etc/fiber/secrets/mqtt-ca.key`
+  (root only), its certificate `/etc/fiber/mqtt-ca.crt` (10 years, named after the FIBER). A
+  client copies that file and trusts it; it stays the same when Mosquitto's certificate is made
+  again.
+- **Mosquitto's certificate,** `/etc/mosquitto/certs/fiber-server.crt` and `fiber-server.key`
+  (root and the group `mosquitto`, 0640), for `<name>.local` and `<name>`, signed by the
+  authority, for 825 days (the most Apple's TLS accepts). It is made again, with a new key, when
+  it is missing, when the authority did not sign it, when it is not for the FIBER's name, or when
+  it has fewer than 90 days left. A client that connects by address and not by name is refused:
+  the certificate names no address, as a FIBER's address can change.
+- **Who runs the script:** every apply with `mqtt.tls` (a new certificate restarts Mosquitto),
+  and `fiber-mqtt-cert.timer` 10 minutes after each start and then once a week, whose service
+  restarts Mosquitto only when the script made a new certificate. The timer counts from the start
+  (`OnBootSec`, `OnUnitActiveSec`), so it writes no stamp in `/var/lib/systemd/timers`. So a FIBER that is left alone never serves a certificate that ran out,
+  and a renamed FIBER gets one for its new name. The timer is on with `mqtt.tls` and off without
+  it; the certificates stay when it is turned off, so the clients' copy of `mqtt-ca.crt` still
+  works when it is turned on again.
 
 **Node-RED** (the `node_red` role, component `node-red`):
 
@@ -227,7 +252,9 @@ Both are tested in the converge test: the login from the seed works and nothing 
 in the editor and on the dashboard; a password the owner changes stays changed; a second apply
 changes nothing; only ports 1880, 1883 (loopback) and 1884 listen. On a FIBER (2026-11-19) the
 same from another computer: the editor and the dashboard ask for the login, 1884 refuses without
-it, 1883 does not answer. The dashboard's page has not been looked at in a browser.
+it, 1883 does not answer. MQTT over TLS is tested in the converge test (port 8883 with and
+without `mqtt.lan`, a certificate near its end and one for another name made again by the timer's
+service); not run on a FIBER yet. The dashboard's page has not been looked at in a browser.
 
 ### ChirpStack
 
@@ -316,7 +343,7 @@ Third-party repositories are written in deb822 form with a vendored armored key
 
 | Component | Source | Notes |
 |---|---|---|
-| Mosquitto | Debian: `mosquitto`, `mosquitto-clients` 2.0.21 | With no listener configured it serves port 1883 on loopback only, anonymously, which is the default wanted. `mqtt.lan: true` adds port 1884 with a login (`per_listener_settings true` must come first in the file). One drop-in in `/etc/mosquitto/conf.d`. |
+| Mosquitto | Debian: `mosquitto`, `mosquitto-clients` 2.0.21 | With no listener configured it serves port 1883 on loopback only, anonymously, which is the default wanted. `mqtt.lan: true` adds port 1884 with a login, `mqtt.tls: true` port 8883 over TLS with the same login (`per_listener_settings true` must come first in the file). One drop-in in `/etc/mosquitto/conf.d`. |
 | Node.js | NodeSource: `https://deb.nodesource.com/node_24.x`, suite `nodistro`. Key `https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key`, fingerprint `6F71F525282841EEDAF851B42F59B5F99B1BE0B4` | Debian's Node.js 20 is too old for Node-RED 5. An apt preference keeps `nodejs` on NodeSource. |
 | Node-RED | `npm install -g --omit=dev node-red@<pinned>` (5.0.10, the newest on 2026-11-17; it asks for Node.js 22.9 or newer, and brings `bcryptjs` 3.0.3). The dashboard: `@flowfuse/node-red-dashboard` 1.34.1 (2026-10-27, the newest that was at least 14 days old on 2026-11-18; it asks for Node-RED 3 or newer) | The installer script the old FIBER documentation names is gone (its URL returns 404), and its successor is not idempotent. Own `nodered.service` as a system user `nodered`, port 1880, `adminAuth` written before the first start, a starter flow copied only if none exists. |
 | ChirpStack | `https://artifacts.chirpstack.io/packages/4.x/deb`. Key `https://artifacts.chirpstack.io/packages/chirpstack.key`, fingerprint `E078226D4144665AD8793A601CE2AFD36DBCCA00`. Packages `chirpstack-sqlite`, `chirpstack-gateway-bridge`, `chirpstack-mqtt-forwarder`; Debian `redis-server` | **The package starts on install, on `0.0.0.0:8080` with admin/admin.** Install it with `policy_rc_d: 101`, then `set-password --password-file` and `create-api-key` before the first start. The repository keeps one version per package, so pin the major only. A region file is mandatory. The unit is `chirpstack-sqlite.service`, and since 4.20.0 the package replaces the placeholder API secret with a random one on install (both read from the package, 2026-11-17). The Gateway Bridge (4.1.2): its `postinst` creates the user `gatewaybridge`, copies its unit into `/lib/systemd/system` and enables it, and starts it only on an upgrade; its settings file is a conffile, which `postinst` sets to `gatewaybridge` and 0640 each time; its default topics have no region prefix (read from the package, 2026-12-06). |
@@ -575,7 +602,8 @@ Built in FIBER Setup (T12, T32), not run on a FIBER yet; tried in a container wi
 image FIBER Setup wrote started in a container without a network (2026-11-21).
 
 - **The choice** is a list of components from a copy of `components.yaml` at the release FIBER
-  Setup names, with what each requires ticked with it, `mqtt.lan` and `hardware.minipcie`. Nothing
+  Setup names, with what each requires ticked with it, `mqtt.lan` and `hardware.minipcie`
+  (`mqtt.tls` once FIBER Setup names a release that has it, T70). Nothing
   ticked: no script and no seed are written.
 - **The image** is always the ready-made one of the release FIBER Setup names (D28), so with
   nothing ticked the FIBER starts with every component installed and none turned on. FIBER

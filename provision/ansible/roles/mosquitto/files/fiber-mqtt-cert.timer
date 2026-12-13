@@ -1,0 +1,12 @@
+# Looks at Mosquitto's certificate for MQTT over TLS 10 minutes after each start, then once a week
+# (mqtt.tls). Counted from the start, so it writes no stamp and also reaches a FIBER that is never
+# on at one hour of the week. Written by the FIBER platform (the mosquitto role).
+[Unit]
+Description=FIBER platform: look at Mosquitto's certificate every week
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1w
+
+[Install]
+WantedBy=timers.target

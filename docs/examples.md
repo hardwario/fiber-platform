@@ -22,6 +22,10 @@ with three probes, the front panel and a TOWER node; not the Rust example's alar
 | `FIBER_USER` | The login's user name | none |
 | `FIBER_PASSWORD` | The login's password | none |
 
+The examples do not speak TLS. Over port 8883 (`mqtt.tls`), a client trusts the FIBER's
+`/etc/fiber/mqtt-ca.crt`, as `mosquitto_sub --cafile mqtt-ca.crt -h <name>.local -p 8883` does
+([`mqtt-api.md`](mqtt-api.md)).
+
 ## The command line
 
 `mosquitto_sub` and `mosquitto_pub` come with the `mosquitto` component. Everything the agent

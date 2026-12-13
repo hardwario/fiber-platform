@@ -1,0 +1,16 @@
+---
+# mqtt.tls: the FIBER's certificate authority, made once, and Mosquitto's certificate, made again
+# when it is missing, near its end or for another name (files/fiber-mqtt-cert). A new one
+# restarts Mosquitto; the timer looks at it every week.
+- name: The certificates of MQTT over TLS, made when needed
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fiber-mqtt-cert]
+  register: mosquitto_cert
+  changed_when: mosquitto_cert.stdout | length > 0
+  notify: Restart Mosquitto
+
+- name: The certificate looked at every week
+  ansible.builtin.systemd_service:
+    name: fiber-mqtt-cert.timer
+    state: started
+    enabled: true

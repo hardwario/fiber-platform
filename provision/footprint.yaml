@@ -32,6 +32,12 @@ paths:
   # mosquitto
   - {path: /etc/mosquitto/conf.d/fiber.conf, by: mosquitto}
   - {path: /etc/mosquitto/fiber-passwd, by: mosquitto}
+  - {path: /etc/mosquitto/certs/fiber-server.crt, by: mosquitto}
+  - {path: /etc/mosquitto/certs/fiber-server.key, by: mosquitto}
+  - {path: /usr/local/sbin/fiber-mqtt-cert, by: mosquitto}
+  - {path: /etc/systemd/system/fiber-mqtt-cert.service, by: mosquitto}
+  - {path: /etc/systemd/system/fiber-mqtt-cert.timer, by: mosquitto}
+  - {path: /etc/systemd/system/timers.target.wants/fiber-mqtt-cert.timer, by: mosquitto}
 
   # agent. The user `fiber-agent` stays after an uninstall, as Node-RED's user does.
   - {path: /etc/systemd/system/fiber-agent.service, by: agent}

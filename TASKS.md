@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -34,6 +34,68 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
+
+### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
+
+State (2026-12-13): started at the maintainer's word ("we should improve the platform to make it
+smooth, do it"), after the docs page `docs.hardwario.com/fiber/mqtt-tls/` (website-hardwario-docs
+pull request 350) set TLS up by hand: a certificate authority with `openssl`, a second password
+file, a drop-in `tls.conf` with its own `per_listener_settings`. That works (tried in a Debian
+trixie container with Mosquitto 2.0.21, 2026-12-13), but Mosquitto refuses to start once
+`mqtt.lan` is turned on beside it, and the certificate runs out unseen. The design, written into
+`docs/provisioning.md` before the code:
+
+- **`settings.mqtt.tls`** (`false` by default): port 8883 on every interface, over TLS, with the
+  login of `/etc/mosquitto/fiber-passwd` (the one of port 1884, made once from FIBER Setup's
+  login). Independent of `mqtt.lan`: either, both or neither. Port 1883 on loopback stays as it
+  is; the agent and the other components never use TLS (D19).
+- **The FIBER's own certificate authority,** made once: its key in
+  `/etc/fiber/secrets/mqtt-ca.key`, its certificate `/etc/fiber/mqtt-ca.crt` (10 years), which a
+  client copies and trusts. ECDSA P-256.
+- **Mosquitto's certificate,** `/etc/mosquitto/certs/fiber-server.crt` and `.key` (root and the
+  group `mosquitto`, 0640), for `<name>.local` and `<name>`, 825 days (the most Apple's TLS
+  accepts). Made again, with a new key, when it is missing, not signed by the authority, not for
+  the FIBER's name, or has fewer than 90 days left.
+- **One script does it,** `fiber-mqtt-cert` in the role: run by every apply, and by
+  `fiber-mqtt-cert.timer` 10 minutes after each start and then every week, which restarts Mosquitto only when it made a new certificate. So the
+  certificate never runs out on a FIBER that is left alone, and a renamed FIBER gets one for its
+  new name.
+
+Written: the docs, the setting, the role, the converge test's steps 7c to 7g. `just lint-ansible`
+and `shellcheck` pass. The first converge run passed 7c to 7g and every step up to the footprint
+(10b), which found `/var/lib/systemd/timers/stamp-fiber-mqtt-cert.timer`: systemd's stamp of a
+timer with `Persistent=true`. The timer now counts from the start instead (`OnBootSec=10min`,
+`OnUnitActiveSec=1w`), which writes no stamp. The second converge run passed every step (the
+footprint: 0 paths not accounted for, after the converge and after the uninstall); `just check`,
+`just check-install` and `just check-container` pass. Next: a commit, at the maintainer's word.
+
+- [x] `docs/provisioning.md` (the settings, Mosquitto, the paths), `docs/mqtt-api.md` and
+      `docs/examples.md` (how a client connects), the README
+- [x] `agent/src/platform/file.rs` (`Mqtt::tls`), the comment line in a new `platform.yaml`
+      (`agent/src/platform/mod.rs`), their tests (`cargo test -p fiber-agent`, 2026-12-13)
+- [x] The role: the script, `fiber.conf` for every mix of `lan` and `tls`, the password file for
+      either (`lan.yml` is now `login.yml`), the timer on with `tls` and off without it or with
+      the component, `openssl` in its packages; `provision/components.yaml` (port 8883
+      `when: mqtt.tls`); `provision/footprint.yaml`. The script tried alone in a Debian trixie
+      container: made once, nothing the second time, made again near its end and with another
+      key; a client by name got in over 8883, without the login and by address it was refused
+- [x] The converge test: 8883 listens only with `tls`; a client that trusts `mqtt-ca.crt` gets
+      in with the login, not without it, not without TLS; `lan` and `tls` together; a second apply
+      changes nothing; a certificate near its end, or for another name, is made again by the
+      timer's service and Mosquitto takes it; `tls: false` closes 8883 and stops the timer.
+      Passed on the computer (2026-12-13), the footprint and the uninstall too
+- [x] `just lint-ansible`, the converge test, `just check`, `just check-install`,
+      `just check-container` (2026-12-13). Not run: the image test (`just image`), which the
+      release workflow runs
+- [ ] Committed, at the maintainer's word
+- [ ] Released, at the maintainer's word; then FIBER Setup: a choice beside *Also from the
+      network* (the seed's `mqtt.tls`, `--mqtt-tls`, an `mqtts://` link), and the docs page
+      `fiber/mqtt-tls` written again around the setting
+- [ ] On a FIBER: `mqtt.tls` turned on, a client on another computer gets in over 8883
+
+- Needs: T8.
+- Done when: the converge test holds the steps above, and on a FIBER a client on another computer
+  reads `fiber/#` over port 8883, trusting `mqtt-ca.crt`.
 
 ### T33. Retire the earlier repositories (M7)
 

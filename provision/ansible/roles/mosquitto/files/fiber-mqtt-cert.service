@@ -1,0 +1,9 @@
+# Makes Mosquitto's certificate for MQTT over TLS again when it nears its end or the FIBER was
+# renamed, and then restarts Mosquitto (mqtt.tls). Started by fiber-mqtt-cert.timer.
+# Written by the FIBER platform (the mosquitto role).
+[Unit]
+Description=FIBER platform: Mosquitto's certificate for MQTT over TLS
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fiber-mqtt-cert --restart

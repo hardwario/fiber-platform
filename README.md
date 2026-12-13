@@ -71,7 +71,7 @@ In FIBER Setup you choose what the FIBER turns on at its first start:
 |---|---|
 | Basic system configuration | The board's hardware working under plain Raspberry Pi OS: the real-time clock, both serial links, the 1-Wire ports, the display's bus |
 | FIBER agent | The board on MQTT and on the command line: thermometers, status lights, buttons, the display, the buzzer, the radio |
-| Mosquitto | An MQTT broker |
+| Mosquitto | An MQTT broker; from the network if you want, with a login, also over TLS |
 | Node-RED | Flows wired to the broker, with one to start from, and a dashboard |
 | ChirpStack | A LoRaWAN network server: point a gateway's packet forwarder at the FIBER, on UDP port 1700. With a concentrator card in the FIBER it is the gateway too |
 

@@ -6,7 +6,7 @@
 //!   base: true       # not named: leave it alone
 //!   mosquitto: true
 //! settings:
-//!   mqtt: { lan: false }
+//!   mqtt: { lan: false, tls: false }
 //! ```
 //!
 //! No file, or a file with nothing but comments in it, means that nothing is chosen. A person may
@@ -48,6 +48,8 @@ pub struct Settings {
 pub struct Mqtt {
     /// Also listen on port 1884 for the network, with a login.
     pub lan: bool,
+    /// Also listen on port 8883 for the network, over TLS, with the same login.
+    pub tls: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -225,7 +227,7 @@ mod tests {
     #[test]
     fn a_whole_file() {
         let platform = parse(
-            "schema: 1\ncomponents:\n  base: true\n  node-red: false\nsettings:\n  mqtt:\n    lan: true\n  \
+            "schema: 1\ncomponents:\n  base: true\n  node-red: false\nsettings:\n  mqtt:\n    lan: true\n    tls: true\n  \
              lorawan:\n    region: eu868\n  hardware:\n    minipcie: rak5146\n",
         )
         .unwrap();
@@ -233,6 +235,7 @@ mod tests {
         assert_eq!(platform.components.get("node-red"), Some(&false));
         assert_eq!(platform.components.get("agent"), None);
         assert!(platform.settings.mqtt.lan);
+        assert!(platform.settings.mqtt.tls);
         assert_eq!(platform.settings.hardware.minipcie, MiniPcie::Rak5146);
     }
 
@@ -252,6 +255,7 @@ mod tests {
     fn settings_have_defaults() {
         let platform = parse("schema: 1\nsettings:\n  mqtt:\n    lan: true\n").unwrap();
         assert!(platform.settings.mqtt.lan);
+        assert!(!platform.settings.mqtt.tls);
         assert_eq!(platform.settings.lorawan.region, Region::Eu868);
         assert_eq!(platform.settings.hardware.minipcie, MiniPcie::None);
     }

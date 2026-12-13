@@ -2,20 +2,34 @@
 # /etc/fiber/platform.yaml and run: sudo fiber platform apply
 # Mosquitto's own /etc/mosquitto/mosquitto.conf stays as Debian has it.
 #
-{% if fiber.settings.mqtt.lan %}
-# mqtt.lan is true: port 1883 on loopback without a login, as always, and port 1884 for the
-# network with the login of /etc/mosquitto/fiber-passwd. That file is made once, from the login
-# typed into FIBER Setup; to change the password:
+{% if fiber.settings.mqtt.lan or fiber.settings.mqtt.tls %}
+# Port 1883 on loopback without a login, as always, and for the network the ports below, with the
+# login of /etc/mosquitto/fiber-passwd. That file is made once, from the login typed into FIBER
+# Setup; to change the password:
 #   sudo mosquitto_passwd /etc/mosquitto/fiber-passwd <user>
 per_listener_settings true
 
 listener 1883 127.0.0.1
 allow_anonymous true
+{% if fiber.settings.mqtt.lan %}
 
+# mqtt.lan is true: port 1884, without encryption.
 listener 1884
 allow_anonymous false
 password_file /etc/mosquitto/fiber-passwd
+{% endif %}
+{% if fiber.settings.mqtt.tls %}
+
+# mqtt.tls is true: port 8883, over TLS. The certificate is made on the FIBER, for its name, and
+# signed by the FIBER's own certificate authority, /etc/fiber/mqtt-ca.crt, which a client trusts
+# (fiber-mqtt-cert).
+listener 8883
+allow_anonymous false
+password_file /etc/mosquitto/fiber-passwd
+certfile /etc/mosquitto/certs/fiber-server.crt
+keyfile /etc/mosquitto/certs/fiber-server.key
+{% endif %}
 {% else %}
-# mqtt.lan is false: no listener is set here, so Mosquitto serves port 1883 on loopback only,
-# without a login.
+# Neither mqtt.lan nor mqtt.tls is true: no listener is set here, so Mosquitto serves port 1883
+# on loopback only, without a login.
 {% endif %}

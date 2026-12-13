@@ -19,9 +19,10 @@ They are those of TOWER's gateway API, so that one client can talk to both.
 - **The prefix** is `fiber/`. The topics below are written without it: `status` is
   `fiber/status`.
 - **The broker** is the FIBER's Mosquitto (the `mosquitto` component): port 1883 on the FIBER
-  itself without a login, and with `mqtt.lan` port 1884 for the network with the login typed into
-  FIBER Setup ([`provisioning.md`](provisioning.md)). The agent connects to 1883 as
-  `fiber-agent`.
+  itself without a login; for the network, with the login typed into FIBER Setup, port 1884 with
+  `mqtt.lan` and port 8883 over TLS with `mqtt.tls`, where a client trusts the FIBER's
+  `/etc/fiber/mqtt-ca.crt` and connects by the name `<name>.local`
+  ([`provisioning.md`](provisioning.md)). The agent connects to 1883 as `fiber-agent`.
 - **QoS 1 everywhere.** A message can arrive twice: de-duplicate events on `ts` and answers on
   their `id`.
 - **State is retained, events are not.** A new subscriber gets the latest state of everything at

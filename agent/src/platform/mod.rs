@@ -214,6 +214,10 @@ fn settings_text(settings: &file::Settings) -> String {
             format!("    lan: {}", settings.mqtt.lan),
             "true: also listen on port 1884 for the network, with a login",
         ),
+        line(
+            format!("    tls: {}", settings.mqtt.tls),
+            "true: also listen on port 8883 for the network, over TLS, with that login",
+        ),
         "  lorawan:\n".to_owned(),
         line(
             format!("    region: {}", settings.lorawan.region.name()),

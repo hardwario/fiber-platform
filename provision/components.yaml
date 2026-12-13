@@ -32,6 +32,7 @@ components:
     ports:
       - { port: 1883, listen: loopback }
       - { port: 1884, listen: network, when: mqtt.lan }
+      - { port: 8883, listen: network, when: mqtt.tls }
     size: { download: 1, installed: 2 }
   agent:
     title: FIBER agent

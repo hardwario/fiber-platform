@@ -1,7 +1,7 @@
 ---
-# mqtt.lan: the password file of the listener for the network, made once from the login typed
-# into FIBER Setup. The file itself is the stamp: it is never written again, so a password the
-# owner changes with mosquitto_passwd stays changed.
+# mqtt.lan or mqtt.tls: the password file of the listeners for the network, made once from the
+# login typed into FIBER Setup. The file itself is the stamp: it is never written again, so a
+# password the owner changes with mosquitto_passwd stays changed.
 - name: Whether there is the password file
   ansible.builtin.stat:
     path: /etc/mosquitto/fiber-passwd
@@ -15,11 +15,11 @@
         path: "{{ fiber.paths.secrets }}/login.json"
       register: mosquitto_login_file
 
-    - name: The listener for the network needs a login
+    - name: The listeners for the network need a login
       ansible.builtin.fail:
         msg: >-
-          mqtt.lan is true, and there is no login in {{ fiber.paths.secrets }}/login.json (it comes
-          with FIBER Setup's seed). Make the password file by hand:
+          mqtt.lan or mqtt.tls is true, and there is no login in {{ fiber.paths.secrets }}/login.json
+          (it comes with FIBER Setup's seed). Make the password file by hand:
           sudo mosquitto_passwd -c /etc/mosquitto/fiber-passwd <user>
       when: not mosquitto_login_file.stat.exists
 

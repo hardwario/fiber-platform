@@ -11,7 +11,9 @@
 #   6. the base role on a FAT boot partition: the stock config.txt becomes the expected file,
 #      a second apply changes nothing, a file edited by hand gets its block back, fiber doctor
 #      names a bad line, and turning the base off takes the block away
-#   7. Mosquitto's listener for the network with the seed's login; a changed password stays
+#   7. Mosquitto's listener for the network with the seed's login; a changed password stays;
+#      MQTT over TLS with the same login, its certificate made again near its end and for a new
+#      name by the timer's service, and closed again
 #   8. Node-RED behind the seed's login, with the flow to start from and the dashboard behind
 #      the same login; a second apply changes
 #      nothing; only the expected ports listen; then the agent through Mosquitto against a
@@ -199,6 +201,70 @@ systemctl restart mosquitto
 expect 0 fiber platform apply
 mosquitto_pub -h 127.0.0.1 -p 1884 -u pi -P "another secret" -t fiber/test -m x || fail "the changed password was set back"
 ! mosquitto_pub -h 127.0.0.1 -p 1884 -u pi -P "a secret" -t fiber/test -m x 2> /dev/null || fail "the old password works again"
+
+say "7c. MQTT over TLS: port 8883 with the FIBER's certificate and the same login"
+name=$(hostname -s)
+crt=/etc/mosquitto/certs/fiber-server.crt
+key=/etc/mosquitto/certs/fiber-server.key
+# The client connects by name, as on a network with mDNS; /etc/hosts is the container's own.
+cp /etc/hosts /root/hosts.saved
+echo "127.0.0.1 $name.local fiber-renamed.local" >> /etc/hosts
+sed -i 's/^    tls: false/    tls: true /' /etc/fiber/platform.yaml
+expect 0 fiber platform apply
+listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):8883$' || fail "Mosquitto does not listen on 8883 for the network: $(listening)"
+listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):1884$' || fail "port 1884 closed when TLS was turned on"
+[ "$(stat -c '%U %a' /etc/fiber/secrets/mqtt-ca.key)" = "root 600" ] || fail "the authority's key is not root's alone"
+[ "$(stat -c '%U %G %a' "$key")" = "root mosquitto 640" ] || fail "Mosquitto's key is readable by others"
+systemctl is-enabled --quiet fiber-mqtt-cert.timer || fail "the certificate's timer is not turned on"
+systemctl is-active --quiet fiber-mqtt-cert.timer || fail "the certificate's timer does not run"
+tls() { mosquitto_pub -p 8883 --cafile /etc/fiber/mqtt-ca.crt -t fiber/test -m x "$@"; }
+tls -h "$name.local" -u pi -P "another secret" || fail "port 8883 refuses the login over TLS"
+! tls -h "$name.local" 2> /dev/null || fail "port 8883 takes a message without a login"
+! tls -h "$name.local" -u pi -P "a secret" 2> /dev/null || fail "port 8883 takes the old password"
+! tls -h 127.0.0.1 -u pi -P "another secret" 2> /dev/null || fail "port 8883 is trusted by an address the certificate does not name"
+! mosquitto_pub -h 127.0.0.1 -p 8883 -u pi -P "another secret" -t fiber/test -m x 2> /dev/null ||
+    fail "port 8883 takes MQTT without TLS"
+mosquitto_pub -h 127.0.0.1 -p 1884 -u pi -P "another secret" -t fiber/test -m x || fail "port 1884 stopped working beside TLS"
+# What Mosquitto serves, as a client sees it: <seconds> it still has.
+served_for() {
+    openssl s_client -connect 127.0.0.1:8883 -servername "$name.local" < /dev/null 2> /dev/null |
+        openssl x509 -noout -checkend "$1" > /dev/null
+}
+
+say "7d. Apply again: nothing changes"
+fiber platform apply | tee /tmp/apply.out
+grep -q '^mosquitto: up, nothing changed$' /tmp/apply.out || fail "the second apply changed Mosquitto"
+
+say "7e. A certificate near its end is made again by the timer's service, and Mosquitto serves it"
+openssl req -new -key "$key" -subj /CN=old -addext "subjectAltName=DNS:$name.local" 2> /dev/null |
+    openssl x509 -req -CA /etc/fiber/mqtt-ca.crt -CAkey /etc/fiber/secrets/mqtt-ca.key -days 30 \
+        -copy_extensions copy -out "$crt" 2> /dev/null
+systemctl restart mosquitto
+! served_for $((60 * 86400)) || fail "the short certificate was not put in place"
+cp /etc/fiber/mqtt-ca.crt /root/mqtt-ca.crt.before
+systemctl start fiber-mqtt-cert.service
+wait_for 10 served_for $((800 * 86400)) || fail "Mosquitto does not serve a new certificate"
+cmp -s /etc/fiber/mqtt-ca.crt /root/mqtt-ca.crt.before || fail "the authority changed: the clients' copy no longer works"
+tls -h "$name.local" -u pi -P "another secret" || fail "port 8883 refuses the login after the new certificate"
+
+say "7f. A renamed FIBER gets a certificate for its new name"
+hostname fiber-renamed
+systemctl start fiber-mqtt-cert.service
+openssl x509 -in "$crt" -noout -ext subjectAltName | grep -q 'DNS:fiber-renamed.local' ||
+    fail "the certificate is not for the new name: $(openssl x509 -in "$crt" -noout -ext subjectAltName)"
+wait_for 10 tls -h fiber-renamed.local -u pi -P "another secret" || fail "port 8883 refuses the new name"
+hostname "$name"
+systemctl start fiber-mqtt-cert.service
+tls -h "$name.local" -u pi -P "another secret" || fail "port 8883 refuses the name given back"
+
+say "7g. Without TLS, port 8883 closes and the timer stops; the certificates stay"
+sed -i 's/^    tls: true /    tls: false/' /etc/fiber/platform.yaml
+expect 0 fiber platform apply
+! listening | grep -qE ':8883$' || fail "port 8883 still listens"
+! systemctl is-enabled --quiet fiber-mqtt-cert.timer || fail "the certificate's timer is still turned on"
+! systemctl is-active --quiet fiber-mqtt-cert.timer || fail "the certificate's timer still runs"
+[ -s /etc/fiber/mqtt-ca.crt ] && [ -s "$crt" ] || fail "the certificates were removed"
+cat /root/hosts.saved > /etc/hosts
 
 say "8. Node-RED: its editor asks for the login, and behind it is the flow to start from"
 fiber platform enable node-red

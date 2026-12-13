@@ -1,12 +1,14 @@
 ---
 # Packages, files, enabling. Nothing here needs the service running, so it works in a chroot, and
-# nothing here is one FIBER's own: the network listener's login is the bootstrap's (T32).
-- name: Mosquitto and its clients, from Debian
+# nothing here is one FIBER's own: the network listeners' login and the certificates are the
+# bootstrap's (T32, T70).
+- name: Mosquitto, its clients and openssl, from Debian
   ansible.builtin.include_role:
     name: common
     tasks_from: packages
   vars:
-    common_packages: [mosquitto, mosquitto-clients]
+    # openssl for fiber-mqtt-cert; Raspberry Pi OS has it already.
+    common_packages: [mosquitto, mosquitto-clients, openssl]
 
 - name: Our settings, in one drop-in file
   ansible.builtin.template:
@@ -17,7 +19,25 @@
     mode: "0644"
   notify: Restart Mosquitto
 
+- name: The script that makes the certificates of MQTT over TLS
+  ansible.builtin.copy:
+    src: fiber-mqtt-cert
+    dest: /usr/local/sbin/fiber-mqtt-cert
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Its service and its weekly timer, off until mqtt.tls turns them on
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [fiber-mqtt-cert.service, fiber-mqtt-cert.timer]
+
 - name: Mosquitto starts with the FIBER
   ansible.builtin.systemd_service:
     name: mosquitto
     enabled: true
+    daemon_reload: true
