@@ -67,7 +67,9 @@ and `shellcheck` pass. The first converge run passed 7c to 7g and every step up 
 timer with `Persistent=true`. The timer now counts from the start instead (`OnBootSec=10min`,
 `OnUnitActiveSec=1w`), which writes no stamp. The second converge run passed every step (the
 footprint: 0 paths not accounted for, after the converge and after the uninstall); `just check`,
-`just check-install` and `just check-container` pass. Next: a commit, at the maintainer's word.
+`just check-install` and `just check-container` pass. Committed and pushed at the maintainer's
+word, CI green (`605346e`, 49138993412). Next: a release and FIBER Setup's side, at the
+maintainer's word; then a FIBER.
 
 - [x] `docs/provisioning.md` (the settings, Mosquitto, the paths), `docs/mqtt-api.md` and
       `docs/examples.md` (how a client connects), the README
@@ -87,7 +89,8 @@ footprint: 0 paths not accounted for, after the converge and after the uninstall
 - [x] `just lint-ansible`, the converge test, `just check`, `just check-install`,
       `just check-container` (2026-12-13). Not run: the image test (`just image`), which the
       release workflow runs
-- [ ] Committed, at the maintainer's word
+- [x] Committed and pushed at the maintainer's word (2026-12-13), CI green (`605346e`,
+      49138993412)
 - [ ] Released, at the maintainer's word; then FIBER Setup: a choice beside *Also from the
       network* (the seed's `mqtt.tls`, `--mqtt-tls`, an `mqtts://` link), and the docs page
       `fiber/mqtt-tls` written again around the setting
