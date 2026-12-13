@@ -35,23 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T71. Release 1.2.0: MQTT over TLS (M1)
-
-State (2026-12-13): started at the maintainer's word ("1. do", on releasing T70). 1.2.0, a minor
-release: what it brings since 1.1.3 is T70, the setting `mqtt.tls` (`605346e`, CI green
-49138993412). The base stays Raspberry Pi OS Lite of 2026-12-05. `just check` on the version
-change passed. Next: the version commit's CI, then the dry run.
-
-- [ ] The version commit: 1.2.0 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
-      green on it
-- [ ] The release workflow's dry run on it: the release and the image built and tried
-- [ ] Tagged `v1.2.0`; published, its files checked against `SHA256SUMS` and their attestations
-- [ ] FIBER Setup names 1.2.0 (its catalog, its preview, the screenshots; `image/components.yaml`
-      the tag's, byte for byte), with its choice of `mqtt.tls` (T70)
-
-- Needs: T70 (`605346e`).
-- Done when: release 1.2.0 is published, its files check out, and FIBER Setup names it.
-
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
 State (2026-12-13): started at the maintainer's word ("we should improve the platform to make it
@@ -108,9 +91,10 @@ maintainer's word; then a FIBER.
       release workflow runs
 - [x] Committed and pushed at the maintainer's word (2026-12-13), CI green (`605346e`,
       49138993412)
-- [ ] Released (T71), at the maintainer's word (2026-12-13); then FIBER Setup: a choice beside *Also from the
-      network* (the seed's `mqtt.tls`, `--mqtt-tls`, an `mqtts://` link), and the docs page
-      `fiber/mqtt-tls` written again around the setting
+- [x] Released (T71), at the maintainer's word (2026-12-13); then FIBER Setup: a choice beside *Also from the
+      network* (the seed's `mqtt.tls`, `--mqtt-tls`, an `mqtts://` link): `8a52c69`; and the docs
+      page `fiber/mqtt-tls` written again around the setting (website-hardwario-docs pull request
+      351, open)
 - [ ] On a FIBER: `mqtt.tls` turned on, a client on another computer gets in over 8883
 
 - Needs: T8.
@@ -3101,6 +3085,36 @@ CI (49032294801) and the dry run (49032324156) green. Tagged `v1.1.3`; published
 
 - Needs: T66 (`d59826e`).
 - Done when: release 1.1.3 is published, its files check out, and FIBER Setup names it.
+
+### T71. Release 1.2.0: MQTT over TLS (M1)
+
+Done 2026-12-13: release 1.2.0 published (`a075861`, tag `v1.2.0`, run 49160555681; immutable,
+latest). FIBER Setup names it since its `8a52c69`, with its choice of `mqtt.tls` (CI green,
+49162328541); its users get it with FIBER Setup's next release.
+State (2026-12-13): started at the maintainer's word ("1. do", on releasing T70). 1.2.0, a minor
+release: what it brings since 1.1.3 is T70, the setting `mqtt.tls` (`605346e`, CI green
+49138993412). The base stays Raspberry Pi OS Lite of 2026-12-05. `just check` on the version
+change passed. The version commit `a075861`, its CI (49158543177) and the dry run (49158549624)
+green. Tagged `v1.2.0`; published (run 49160555681), its files checked; FIBER Setup names it, with
+the choice, `--mqtt-tls`, the `mqtts://` link by name only and the seed's `tls`. The seed's test
+here now has `tls: true`, as FIBER Setup's has.
+
+- [x] The version commit: 1.2.0 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it (`a075861`, 49158543177)
+- [x] The release workflow's dry run on it: the release and the image built and tried
+      (49158549624)
+- [x] Tagged `v1.2.0`; published, its files checked against `SHA256SUMS` and their attestations
+      (run 49160555681, 2026-12-13 20:45 UTC; immutable, latest; the image 659 456 160 bytes,
+      3.60 GB unpacked as 1.1.3's, its sha256 the same downloaded as in `SHA256SUMS` and GitHub's
+      digest, and its 2 attestations; the archive's `manifest.json` names 1.2.0 and `a075861`;
+      `install.sh` names 1.2.0 and the archive's sha256; the archive and `install.sh` attested;
+      the archive's `components.yaml` has port 8883 `when: mqtt.tls`)
+- [x] FIBER Setup names 1.2.0 (its catalog, its preview, the screenshots; `image/components.yaml`
+      the tag's, byte for byte), with its choice of `mqtt.tls` (T70): `8a52c69`, CI green on
+      Windows, macOS and Linux (49162328541)
+
+- Needs: T70 (`605346e`).
+- Done when: release 1.2.0 is published, its files check out, and FIBER Setup names it.
 
 ## Decisions ahead
 

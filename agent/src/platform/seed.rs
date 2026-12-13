@@ -167,12 +167,13 @@ mod tests {
 # first start, then overwrites it with zeros and deletes it.
 schema: 1
 components: {base: true, mosquitto: true, agent: true, node-red: true, chirpstack: true}
-settings: {mqtt: {lan: true}, hardware: {minipcie: rak5146}}
+settings: {mqtt: {lan: true, tls: true}, hardware: {minipcie: rak5146}}
 login: {user: "fiber", password: "a\"b\\c: #d\te\u0007\u007f\u0085\u2028\ufeff\ufffe Dílna 📶"}
 "#;
         let seed = parse(text).unwrap();
         assert_eq!(seed.platform.components.len(), 5);
         assert!(seed.platform.settings.mqtt.lan);
+        assert!(seed.platform.settings.mqtt.tls);
         assert_eq!(seed.platform.settings.hardware.minipcie, MiniPcie::Rak5146);
         assert_eq!(
             seed.login,
