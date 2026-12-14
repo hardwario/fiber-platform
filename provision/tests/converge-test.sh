@@ -375,13 +375,21 @@ grep -q '^eyJ' /etc/fiber/secrets/chirpstack-api-key || fail "the API key is not
 /opt/fiber/concentratord/4.7.1/chirpstack-concentratord-sx1302 --version || fail "the concentrator daemon does not run here"
 [ -f /etc/udev/rules.d/99-fiber-rak5146.rules ] || fail "the udev rule for the card is not there"
 ! systemctl is-enabled --quiet chirpstack-mqtt-forwarder || fail "the forwarder starts without the card"
-# The forwarder waits for the daemon's command socket, the shell's loop one argument to `sh -c`.
-systemctl show -p ExecStartPre chirpstack-mqtt-forwarder | grep -qF \
-    'argv[]=/usr/bin/timeout 30 /bin/sh -c until [ -e /run/fiber-concentratord/command ]; do sleep 0.5; done ;' ||
-    fail "the forwarder does not wait for the daemon: $(systemctl show -p ExecStartPre chirpstack-mqtt-forwarder)"
+# The forwarder is started by a path unit once the daemon's command socket is there, and the
+# daemon brings that unit; udev starts the daemon only.
+[ "$(systemctl show -P LoadState fiber-mqtt-forwarder.path)" = loaded ] || fail "the forwarder's path unit is not loaded"
+[ "$(systemctl show -P Triggers fiber-mqtt-forwarder.path)" = chirpstack-mqtt-forwarder.service ] ||
+    fail "the path unit does not start the forwarder"
+systemctl show fiber-mqtt-forwarder.path | grep -q '/run/fiber-concentratord/command' ||
+    fail "the path unit does not watch the daemon's command socket"
+systemctl show -P Wants fiber-concentratord | grep -qw fiber-mqtt-forwarder.path ||
+    fail "the concentrator daemon does not bring the forwarder's path unit"
+grep -q 'SYSTEMD_WANTS}+="fiber-concentratord.service"$' /etc/udev/rules.d/99-fiber-rak5146.rules ||
+    fail "the udev rule starts more than the concentrator daemon"
 # No udev and no card here: the steps for a card that is in already start nothing.
-! systemctl is-active --quiet fiber-concentratord || fail "the concentrator daemon runs without a card"
-! systemctl is-active --quiet chirpstack-mqtt-forwarder || fail "the forwarder runs without a card"
+for unit in fiber-concentratord fiber-mqtt-forwarder.path chirpstack-mqtt-forwarder; do
+    ! systemctl is-active --quiet "$unit" || fail "$unit runs without a card"
+done
 
 say "9a. A gateway on the network reaches ChirpStack through the Gateway Bridge, on UDP 1700"
 systemctl is-active --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge does not run"

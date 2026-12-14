@@ -1,0 +1,15 @@
+# Written by the FIBER platform (the chirpstack role): starts the MQTT forwarder once the
+# concentrator daemon of the RAK5146 card answers. The daemon tells systemd nothing when it is ready
+# (no sd_notify; read in its source, v4.7.1): it opens its command socket only after it has read the
+# card's Gateway ID (seen: 3 s over USB). A forwarder that asks before that waits 100 ms and panics
+# (read in its source, v4.6.1; seen on a FIBER, 2026-12-14). So the socket's appearing is the
+# signal, and systemd watches for it. While the socket is there, a forwarder that stops is
+# started again: to stop the gateway, stop fiber-concentratord.
+[Unit]
+Description=FIBER: the MQTT forwarder started once the concentrator daemon answers
+BindsTo=fiber-concentratord.service
+After=fiber-concentratord.service
+
+[Path]
+PathExists=/run/fiber-concentratord/command
+Unit=chirpstack-mqtt-forwarder.service

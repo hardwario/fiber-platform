@@ -1,10 +1,12 @@
 # Written by the FIBER platform (the chirpstack role). udev starts it when a RAK5146 card shows up
-# as /dev/rak5146, and it stops when the card goes away.
+# as /dev/rak5146, and it stops when the card goes away. It brings fiber-mqtt-forwarder.path,
+# which starts the MQTT forwarder once the daemon answers.
 [Unit]
 Description=FIBER: the concentrator daemon of the RAK5146 card
 Documentation=https://www.chirpstack.io/docs/chirpstack-concentratord/
 BindsTo=dev-rak5146.device
 After=dev-rak5146.device
+Wants=fiber-mqtt-forwarder.path
 
 [Service]
 User=chirpstack

@@ -43,6 +43,14 @@
     group: root
     mode: "0644"
 
+- name: The MQTT forwarder started once the concentrator daemon answers
+  ansible.builtin.copy:
+    src: fiber-mqtt-forwarder.path
+    dest: /etc/systemd/system/fiber-mqtt-forwarder.path
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: The MQTT forwarder's drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/system/chirpstack-mqtt-forwarder.service.d
@@ -56,16 +64,10 @@
     content: |
       # Written by the FIBER platform (the chirpstack role): the forwarder runs while the
       # concentrator daemon runs, which is while a RAK5146 card is there.
+      # fiber-mqtt-forwarder.path starts it, once the daemon answers.
       [Unit]
       BindsTo=fiber-concentratord.service
       After=fiber-concentratord.service
-
-      [Service]
-      # The daemon opens its sockets once it has read the card's Gateway ID (seen: 3 s after its
-      # start). A forwarder that asks before that panics ("Could not read gateway id", seen on a
-      # FIBER, 2026-12-14), so it waits for the command socket, for at most 30 s.
-      ExecStartPre=/usr/bin/timeout 30 /bin/sh -c \
-        'until [ -e /run/fiber-concentratord/command ]; do sleep 0.5; done'
     dest: /etc/systemd/system/chirpstack-mqtt-forwarder.service.d/fiber.conf
     owner: root
     group: root
@@ -139,11 +141,11 @@
     path: /dev/rak5146
   register: chirpstack_card
 
-# Not waited for: a card that does not answer must not hold up ChirpStack's own setup.
+# The daemon only, which brings the forwarder once it answers. Not waited for: a card that does
+# not answer must not hold up ChirpStack's own setup.
 - name: The gateway of a card that is in runs
   ansible.builtin.systemd_service:
-    name: "{{ item }}"
+    name: fiber-concentratord
     state: started
     no_block: true
-  loop: [fiber-concentratord, chirpstack-mqtt-forwarder]
   when: chirpstack_udev.stat.exists and chirpstack_card.stat.exists

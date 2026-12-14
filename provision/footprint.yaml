@@ -63,6 +63,7 @@ paths:
   - {path: /etc/apt/sources.list.d/fiber-chirpstack.sources, by: chirpstack}
   - {path: /etc/systemd/system/chirpstack-mqtt-forwarder.service.d, by: chirpstack, kind: directory}
   - {path: /etc/systemd/system/fiber-concentratord.service, by: chirpstack}
+  - {path: /etc/systemd/system/fiber-mqtt-forwarder.path, by: chirpstack}
   - {path: /etc/udev/rules.d/99-fiber-rak5146.rules, by: chirpstack}
   - {path: /etc/chirpstack/chirpstack.toml, by: chirpstack, kind: changed}
   - {path: /etc/chirpstack-mqtt-forwarder/chirpstack-mqtt-forwarder.toml, by: chirpstack, kind: changed}
