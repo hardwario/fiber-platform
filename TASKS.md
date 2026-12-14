@@ -35,6 +35,59 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T72. A RAK5146 card that is in before ChirpStack is turned on (M1)
+
+State (2026-12-14): started at the maintainer's word ("yes do it"). The computer is on another
+network since (192.168.0.112), so the FIBER is out of reach: the step on a FIBER waits. Found while
+designing: a notified handler is lost when the role fails later in the same apply (the short
+password does, in `bootstrap.yml`, after the rule is written), so the fix looks at the state on
+every apply instead: where udev runs and `/dev/rak5146` is missing, the rules are read again and
+the add event of the STM32 serial ports sent again; where the card has its name, the daemon and the
+forwarder are started (not waited for), which also covers ChirpStack turned off and on again (the
+name stays until the card's next event). "Where udev runs" is `/run/udev/control`: tried in a
+chroot made as the image's (the builder's `/sys` and `/dev` bound in), `udevadm control --ping`,
+`--reload` and `trigger` all print "Running in chroot, ignoring request" and end with 0, so `--ping`
+cannot tell. In trixie's systemd 257 the matches of `udevadm trigger` narrow each other (tried with
+`--dry-run`), and every USB serial port gets `ID_VENDOR_ID` from `usb_id` (60-serial.rules). The
+forwarder waits for the daemon's command socket (`ExecStartPre`, at most 30 s); it runs as
+`chirpstack`, as the daemon (read in its package, 4.6.1). Written: the role, the converge test's
+checks, the docs; `just lint-ansible`, `just check-converge` (every step; the second apply
+"chirpstack: up, nothing changed"; the footprint) and `just check` pass (2026-12-14). Committed
+and pushed at the maintainer's word. Left: the step on a FIBER, when it is reachable again
+(`fiber-19cb4010` runs 1.1.2 with ChirpStack and the card, so the fix has to reach it first: a
+release, or the role's two files copied into its release for the test and put back after).
+
+Found in T9 on a FIBER (2026-12-14): with the card already on USB, `fiber platform enable
+chirpstack` and an apply installed everything, but there was no `/dev/rak5146` and the
+concentrator daemon did not start. The role's handler only runs `udevadm control --reload`, and a
+rule that is new is applied only to the next event of a device, which here comes with the next
+start. By hand, `udevadm trigger --action=add --name-match=/dev/ttyACM0` made the link and started
+the daemon and the forwarder at once. The same applies when the card is fitted while the FIBER is
+off and ChirpStack is turned on before the next start; it does not when the component is chosen in
+FIBER Setup (the rule is there before the card's first event).
+
+Also seen: the MQTT forwarder, started by the same event as the daemon, asked for the Gateway ID
+before the daemon had read it from the card (3 s) and panicked ("Could not read gateway id");
+systemd started it again and it ran. At the next start it came 15 s after the daemon and did not
+panic.
+
+- [x] On every apply, where udev runs (`/run/udev/control`) and the card has no name: the rules
+      read again and the add event of the STM32 `ttyACM` ports sent again (`--property-match=
+      ID_VENDOR_ID=0483`); a card with its name gets its daemon and forwarder started, not waited
+      for. Not in a container, not in the image's chroot
+- [x] The forwarder waits for the daemon's command socket before it starts (at most 30 s)
+- [x] `just lint-ansible`; the converge test: the forwarder's wait is in its unit as systemd reads
+      it, nothing of the card's runs there (no udev, no card), a second apply changes nothing
+      (2026-12-14, with `just check`)
+- [x] `docs/provisioning.md`: the rule's paragraph, a new one for a card that is in already, and
+      what was tried
+- [ ] On a FIBER with the card in: ChirpStack turned off, then on again with an apply, and the
+      gateway comes up without a restart
+
+- Needs: T9.
+- Done when: on a FIBER with the card already in, turning ChirpStack on brings the gateway up
+  without a restart, and a second apply changes nothing.
+
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
 State (2026-12-13): started at the maintainer's word ("we should improve the platform to make it
@@ -1180,36 +1233,6 @@ that blocks NTP; a second `apply` changes nothing; no service ever answers with 
 password; update and rollback work.
 
 Its tasks, T4 to T12, are in progress or done.
-
-### T72. A RAK5146 card that is in before ChirpStack is turned on (M1)
-
-Found in T9 on a FIBER (2026-12-14): with the card already on USB, `fiber platform enable
-chirpstack` and an apply installed everything, but there was no `/dev/rak5146` and the
-concentrator daemon did not start. The role's handler only runs `udevadm control --reload`, and a
-rule that is new is applied only to the next event of a device, which here comes with the next
-start. By hand, `udevadm trigger --action=add --name-match=/dev/ttyACM0` made the link and started
-the daemon and the forwarder at once. The same applies when the card is fitted while the FIBER is
-off and ChirpStack is turned on before the next start; it does not when the component is chosen in
-FIBER Setup (the rule is there before the card's first event).
-
-Also seen: the MQTT forwarder, started by the same event as the daemon, asked for the Gateway ID
-before the daemon had read it from the card (3 s) and panicked ("Could not read gateway id");
-systemd started it again and it ran. At the next start it came 15 s after the daemon and did not
-panic.
-
-- [ ] After the rule is written, replay the add event of the card's serial port (`udevadm trigger
-      --action=add` on the `tty` subsystem, limited to `0483:5740` if udev can match a parent's
-      attributes there; otherwise every `ttyACM` port), where udev runs; not in a container
-- [ ] Look at the forwarder's start: make it wait for the daemon's command socket, or leave the one
-      restart and say so in `docs/provisioning.md`
-- [ ] The converge test: the trigger is there and changes nothing on a second apply (no card in
-      CI)
-- [ ] On a FIBER with the card in: ChirpStack turned off, then on again with an apply, and the
-      gateway comes up without a restart
-
-- Needs: T9.
-- Done when: on a FIBER with the card already in, turning ChirpStack on brings the gateway up
-  without a restart, and a second apply changes nothing.
 
 ### M2. The agent's core and the south bridge
 

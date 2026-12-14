@@ -59,6 +59,13 @@
       [Unit]
       BindsTo=fiber-concentratord.service
       After=fiber-concentratord.service
+
+      [Service]
+      # The daemon opens its sockets once it has read the card's Gateway ID (seen: 3 s after its
+      # start). A forwarder that asks before that panics ("Could not read gateway id", seen on a
+      # FIBER, 2026-12-14), so it waits for the command socket, for at most 30 s.
+      ExecStartPre=/usr/bin/timeout 30 /bin/sh -c \
+        'until [ -e /run/fiber-concentratord/command ]; do sleep 0.5; done'
     dest: /etc/systemd/system/chirpstack-mqtt-forwarder.service.d/fiber.conf
     owner: root
     group: root
@@ -86,3 +93,57 @@
     group: root
     mode: "0644"
   notify: Reload the udev rules
+
+# A card that is in already sent its event before the rule was there, or before an apply that
+# failed later (a short password): it has no /dev/rak5146, and its gateway would start only at the
+# next start (seen on a FIBER, 2026-12-14). So its event is sent again. And a card that has its
+# name while the gateway is stopped (ChirpStack turned off and on again: the name stays until the
+# card's next event) gets its gateway started here, not left to udev.
+# Only where udev runs: not in a container, and not in the image's chroot, which sees the
+# builder's /sys and where udevadm ignores every request but still ends with 0.
+- name: Whether udev runs here
+  ansible.builtin.stat:
+    path: /run/udev/control
+  register: chirpstack_udev
+
+- name: Whether the card has its name
+  ansible.builtin.stat:
+    path: /dev/rak5146
+  register: chirpstack_card_named
+
+- name: A card that is in but has no name, shown the rule
+  when: chirpstack_udev.stat.exists and not chirpstack_card_named.stat.exists
+  block:
+    - name: The rules read again
+      ansible.builtin.command: udevadm control --reload
+      changed_when: false
+
+    # The same ports as the rule's: STM32 serial ports (every USB serial port gets its vendor
+    # from `usb_id`, in 60-serial.rules). Without a card nothing matches and nothing changes.
+    - name: The card's event sent again
+      ansible.builtin.command:
+        argv:
+          - udevadm
+          - trigger
+          - --verbose
+          - --settle
+          - --action=add
+          - --subsystem-match=tty
+          - --sysname-match=ttyACM*
+          - --property-match=ID_VENDOR_ID=0483
+      register: chirpstack_card_shown
+      changed_when: chirpstack_card_shown.stdout | length > 0
+
+- name: Whether the card has its name now
+  ansible.builtin.stat:
+    path: /dev/rak5146
+  register: chirpstack_card
+
+# Not waited for: a card that does not answer must not hold up ChirpStack's own setup.
+- name: The gateway of a card that is in runs
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    no_block: true
+  loop: [fiber-concentratord, chirpstack-mqtt-forwarder]
+  when: chirpstack_udev.stat.exists and chirpstack_card.stat.exists

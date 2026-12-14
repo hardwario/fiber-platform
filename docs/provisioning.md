@@ -297,15 +297,26 @@ gateway for a RAK5146 USB card in the mini-PCIe slot:
   `fiber-concentratord.service`, bound to the card's device. Over USB the daemon sets up no reset
   line; its default for SPI would be GPIO17, the buzzer (read in its source, v4.7.1).
 - **A udev rule** names a USB `0483:5740` serial port `/dev/rak5146` and starts the daemon and the
-  MQTT forwarder; the forwarder runs only with the daemon. Both are always installed with the
-  component, as the card can appear long after the start. `0483:5740` is any STM32 serial port,
-  not this card alone.
+  MQTT forwarder; the forwarder runs only with the daemon, and waits for the daemon's command
+  socket before it starts (at most 30 s): asked before the daemon has read the card's Gateway ID,
+  it panics. Both are always installed with the component, as the card can appear long after the
+  start. `0483:5740` is any STM32 serial port, not this card alone.
+- **A card that is in already** is taken by the apply, not at the next start. Where udev runs
+  (`/run/udev/control`), an apply that finds no `/dev/rak5146` reads the rules again and sends
+  the add event of the STM32 serial ports again (`udevadm trigger`), so a card that came before
+  the rule gets its name; and where the card has its name, it starts the daemon and the
+  forwarder, without waiting for them. That covers a card fitted before the component is turned
+  on, an apply that failed after the rule was written, and the component turned off and on again
+  (the name stays until the card's next event). Not in a container, and not in the image's
+  chroot: there `udevadm` ignores every request and still ends with 0, and the chroot sees the
+  builder's `/sys`.
 
 Tested in the converge test, without a card. On a FIBER without a card (2026-11-19): it runs
 once its password is long enough (T36). On a FIBER with a RAK5146 USB card (2026-12-14, release
-1.1.2): the gateway's uplinks show in ChirpStack, and all of it comes up by itself at a start; but
-a card that is in before the component is turned on is taken only at the next start, and the
-forwarder may panic once when it starts before the daemon has read the card (`TASKS.md`, T72).
+1.1.2): the gateway's uplinks show in ChirpStack, and all of it comes up by itself at a start.
+There, a card that was in before the component was turned on was taken only at the next start,
+and the forwarder panicked once, started before the daemon had read the card; both are what the
+two points above answer (T72), which are not tried on a FIBER yet.
 The Gateway Bridge: in the converge test, and on a FIBER where it was installed by hand with the
 same settings (2026-12-06), each time with a gateway made up for the test, whose frame ChirpStack
 took and then refused as unknown (T59). Not with a real gateway yet.

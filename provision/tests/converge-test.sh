@@ -375,6 +375,13 @@ grep -q '^eyJ' /etc/fiber/secrets/chirpstack-api-key || fail "the API key is not
 /opt/fiber/concentratord/4.7.1/chirpstack-concentratord-sx1302 --version || fail "the concentrator daemon does not run here"
 [ -f /etc/udev/rules.d/99-fiber-rak5146.rules ] || fail "the udev rule for the card is not there"
 ! systemctl is-enabled --quiet chirpstack-mqtt-forwarder || fail "the forwarder starts without the card"
+# The forwarder waits for the daemon's command socket, the shell's loop one argument to `sh -c`.
+systemctl show -p ExecStartPre chirpstack-mqtt-forwarder | grep -qF \
+    'argv[]=/usr/bin/timeout 30 /bin/sh -c until [ -e /run/fiber-concentratord/command ]; do sleep 0.5; done ;' ||
+    fail "the forwarder does not wait for the daemon: $(systemctl show -p ExecStartPre chirpstack-mqtt-forwarder)"
+# No udev and no card here: the steps for a card that is in already start nothing.
+! systemctl is-active --quiet fiber-concentratord || fail "the concentrator daemon runs without a card"
+! systemctl is-active --quiet chirpstack-mqtt-forwarder || fail "the forwarder runs without a card"
 
 say "9a. A gateway on the network reaches ChirpStack through the Gateway Bridge, on UDP 1700"
 systemctl is-active --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge does not run"
