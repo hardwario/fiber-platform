@@ -92,9 +92,10 @@ maintainer's word; then a FIBER.
 - [x] Committed and pushed at the maintainer's word (2026-12-13), CI green (`605346e`,
       49138993412)
 - [x] Released (T71), at the maintainer's word (2026-12-13); then FIBER Setup: a choice beside *Also from the
-      network* (the seed's `mqtt.tls`, `--mqtt-tls`, an `mqtts://` link): `8a52c69`; and the docs
+      network* (the seed's `mqtt.tls`, `--mqtt-tls`, an `mqtts://` link): `8a52c69`, released in
+      FIBER Setup 1.4.0 (2026-12-14); and the docs
       page `fiber/mqtt-tls` written again around the setting (website-hardwario-docs pull request
-      351, open)
+      351, merged and live 2026-12-14)
 - [ ] On a FIBER: `mqtt.tls` turned on, a client on another computer gets in over 8883
 
 - Needs: T8.
@@ -3090,7 +3091,8 @@ CI (49032294801) and the dry run (49032324156) green. Tagged `v1.1.3`; published
 
 Done 2026-12-13: release 1.2.0 published (`a075861`, tag `v1.2.0`, run 49160555681; immutable,
 latest). FIBER Setup names it since its `8a52c69`, with its choice of `mqtt.tls` (CI green,
-49162328541); its users get it with FIBER Setup's next release.
+49162328541); its users get it with FIBER Setup 1.4.0, published 2026-12-14 (`a710381`, tag
+`v1.4.0`, run 49216542911).
 State (2026-12-13): started at the maintainer's word ("1. do", on releasing T70). 1.2.0, a minor
 release: what it brings since 1.1.3 is T70, the setting `mqtt.tls` (`605346e`, CI green
 49138993412). The base stays Raspberry Pi OS Lite of 2026-12-05. `just check` on the version
