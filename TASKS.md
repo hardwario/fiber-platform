@@ -73,7 +73,7 @@ daemon stopped takes both with it, started again brings both; the daemon killed 
 rule, the footprint, the converge test's checks, the docs; `just lint-ansible`, the converge test
 (the second apply "chirpstack: up, nothing changed"; the footprint, 0 paths not accounted for;
 turning ChirpStack off) and `just check` pass (2026-12-14). Committed and pushed at the
-maintainer's word. Left: the step on a FIBER, as above.
+maintainer's word, CI green (`6c93535`, 49393502921). Left: the step on a FIBER, as above.
 
 Found in T9 on a FIBER (2026-12-14): with the card already on USB, `fiber platform enable
 chirpstack` and an apply installed everything, but there was no `/dev/rak5146` and the
