@@ -86,7 +86,23 @@ GPIO11 drives that pin. On the LTE modem it is PERST# (low = reset). RAK documen
 active-high reset on the SPI variants of the card; the USB variant is not documented. Until this is
 known, nothing drives GPIO11 at boot.
 
-Result: not answered yet. A RAK5146 USB card in the slot (2026-11-19, evening), GPIO11 an input
+**Result (2026-12-14): none is needed; the USB card does not use pin 22.** On `fiber-19cb4010`
+(release 1.1.2, PoE, the cell at 4.0 V, nothing on the USB-B socket) the card is on USB 13 s after
+the start (`0483:5740`, "STM32 Virtual ComPort", `/dev/ttyACM0`) with GPIO11 left an input with the
+pull-down (reads low), and with ChirpStack turned on it works as the gateway (Gateway ID
+`0016c001f136db1b`; uplinks from devices nearby in ChirpStack, `TASKS.md`, T9). RAK's datasheet
+agrees: on the USB card the SX1303's reset is driven by the card's own STM32, and pin 22 is the
+reset of the SPI card only. The same table: pin 13 resets the STM32 (active low; on the FIBER it
+goes only to TP96, so the CM4 cannot reset the card), and pin 31 is the input of the GPS's UART,
+which is why GPIO10 (pin 31 through 1 k) reads high while the card has its 3.3 V.
+
+**A cable in the USB-B socket takes the card off USB,** as the schematic says: the card was off the
+bus at first that day, and GPIO11 at either level, a reset of the USB controller and the cell
+alone changed nothing, until the cable to a laptop was found and unplugged. The kernel log had
+the card on USB from 2026-12-13 01:51:29 to 2026-12-14 08:15:32, the cable taking it off at 08:15;
+what brought it at 01:51 is not known.
+
+Before: a RAK5146 USB card in the slot (2026-11-19, evening), GPIO11 an input
 with the CM4's pull-down (reads low), nothing on the USB-B socket (so the USB switch gives the bus
 to the card): `lsusb` shows only the root hub. **The card has no power on this unit:** its 3.3 V
 comes from its own converter (`U27`, TPS62933, at least 3.8 V in) whose input is `BAT+`, the

@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -175,6 +175,19 @@ settings rewritten).
 
 ### T2. Bench checks on a FIBER (M0)
 
+State (2026-12-14): **check 3 answered,** at the maintainer's word ("battery over 4.0 V,
+RAKwireless card installed, test that it works"): the RAK5146 USB card works on `fiber-19cb4010`
+(10.0.0.195, release 1.1.2, PoE, the cell at 4.0 V) with nothing driving GPIO11; ChirpStack shows
+its uplinks (T9). On the way, a trap: the card was off USB at first because a USB cable joined the
+USB-B socket to the maintainer's laptop, and that gives the bus to the socket (`docs/hardware.md`).
+The kernel log had the card on USB from 2026-12-13 01:51:29 to 2026-12-14 08:15:32; what took it
+off at 08:15 was the cable; what brought it at 01:51 (the cable's laptop, or the cell crossing
+`U27`'s start while it charged from about 3.2 V) is not known. Read in RAK's datasheet: pin 22 is
+not used on the USB card, pin 13 resets its STM32 (on the FIBER: TP96 only), pin 31 is its GPS's
+UART input (so GPIO10 reads high while the card has its 3.3 V). Not measured (no meter at the
+bench): `POWER_EN`, `BAT+`, the card's 3.3 V, so whether `U27`'s `EN` is overstressed on PoE stays
+open. Written into `docs/bench-checks.md` and `docs/hardware.md`. Left: the probe on a second unit,
+and the docs step for the rest.
 State (2026-11-19): everything that needs no eyes, ears or hands is answered, on one unit; what is
 left needs someone at the bench. Evening: the FIBER shut down cleanly (release `0.1.0-bench.12`,
 the north bridge holding the spike's receive image) for the maintainer to fit a RAK5146 card;
@@ -235,9 +248,10 @@ these answers, and each takes minutes ([`docs/bench-checks.md`](docs/bench-check
 - [x] The buzzer sounds with GPIO17 low (2026-11-19, heard)
 - [x] Listen at power-on too: until `config.txt` sets the line, only the Raspberry Pi's weak
       pull-down holds it (2026-11-19: silent through a power cycle, the maintainer listened)
-- [ ] With a RAK5146 USB card in the mini-PCIe slot: which level on GPIO11 (pin 22) lets the
-      card appear on USB (`0483:5740`). 2026-11-19: the card is in, but has no power: its
-      converter (`U27`) runs from `BAT+`, and the unit has no cell; next with a cell fitted
+- [x] With a RAK5146 USB card in the mini-PCIe slot: which level on GPIO11 (pin 22) lets the
+      card appear on USB (`0483:5740`). 2026-12-14: none is needed; GPIO11 left an input reading
+      low, the card is on USB 13 s after the start, and RAK's datasheet says the USB card does not
+      use pin 22 (`fiber-19cb4010`, the cell at 4.0 V, nothing on the USB-B socket)
 - [ ] Write every result, with the date, into `docs/bench-checks.md`, and correct
       `docs/hardware.md` where the board disagrees with it
 
@@ -247,57 +261,6 @@ STM32C0 keeps BOOT0 low until the next power-on, so do not mix a debug probe int
 
 - Needs: a FIBER-R2 rev 2.1 on the bench, reachable over SSH.
 - Done when: every result is in `docs/bench-checks.md`.
-
-### T9. The `chirpstack` role (M1)
-
-State (2026-11-19): runs on a FIBER without a card, after one fix: ChirpStack refuses a password
-shorter than 8 characters ("Password must be at least 8 characters"), and FIBER Setup suggests
-`fiber`, so with its default the component failed at every try. The role now says so before it
-sets anything, with what to do (T36); what FIBER Setup should do is D25. With a longer password
-in `login.json`, as the message says, it came up: its login works, admin/admin is refused, Redis
-answers on loopback only, ChirpStack takes 43 MB. Waiting for a card.
-Earlier (2026-11-18): everything else is done, commit `26a78d0`, and its CI run (44197050069) is green: the API never answers to admin/admin during the
-apply, the seed's login works, Redis listens on loopback only, the API key is kept, the
-concentrator daemon and its udev rule are there, a second apply changes nothing. Tried
-first in a container with ChirpStack 4.20.0's own arm64 binary: `set-password --password-file`
-and `create-api-key` work before the first start, as the user `chirpstack`; `--stdin` wants a
-terminal. Settled: ChirpStack's user stays `admin` (its command line can only set the password
-of a user that exists), with the password typed into FIBER Setup; the service stays off until
-its password is set; the package's `region_eu868.toml` is used as it is (it has the eight
-channels); the MQTT forwarder runs only with the concentrator daemon, both started by udev. Read
-in the daemon's source (v4.7.1): over USB it sets up no reset line, so GPIO17, the buzzer, is
-left alone.
-
-A LoRaWAN network server on the FIBER, and with a RAK5146 USB card in the mini-PCIe slot also the
-gateway.
-
-- [x] ChirpStack's package source (in `docs/provisioning.md`, key vendored, fingerprint
-      checked); `chirpstack-sqlite` and `chirpstack-mqtt-forwarder`, installed so that they do
-      **not** start (`policy_rc_d: 101`); Debian's `redis-server`, on loopback
-- [x] `/etc/chirpstack/chirpstack.toml`: SQLite at `/var/lib/chirpstack/chirpstack.sqlite`
-      (write-ahead log, a busy timeout of 5 s), the API's address and a secret of our own, the
-      region from `lorawan.region`, the MQTT integration on the local broker in JSON. The
-      package's own region file for EU 868
-- [x] Before the first start, as the user `chirpstack`: `set-password --email admin
-      --password-file ...` from a file in `/run` that is deleted at once, then `create-api-key
-      --name fiber`, once (every call makes a new key); the key goes to `/etc/fiber/secrets`
-- [x] The concentrator daemon: the sx1302 tarball by its sha256, its settings (`rak_5146`,
-      `USB`, the port `/dev/rak5146`, its sockets under `/run`), our own unit bound to the
-      card's device
-- [x] The udev rule: USB `0483:5740` gets the name `/dev/rak5146` and starts the daemon. The
-      daemon is always installed with the component, never "when a card is there": the card can
-      appear long after the start
-- [x] The MQTT forwarder on the local broker, with the same topic prefix as the region
-- [x] In CI: at no moment does a socket answer with admin/admin; a second apply changes nothing
-- [ ] On a FIBER with the card: the gateway shows uplinks in ChirpStack
-
-Watch out: the package would otherwise start at once on `0.0.0.0:8080` with admin/admin. Its
-source keeps one version of each package, so an exact pin breaks at the next upstream release:
-pin the major version. `0483:5740` is the id of any STM32 serial port, not of this card alone.
-The card is fed from the battery rail and goes away when the battery is low.
-
-- Needs: T6, T8; T2 (the level on mini-PCIe pin 22) for the part with a card.
-- Done when: the CI checks pass, and a FIBER with a card shows uplinks.
 
 ### T12. FIBER Setup: the component picker (M1)
 
@@ -1217,6 +1180,36 @@ that blocks NTP; a second `apply` changes nothing; no service ever answers with 
 password; update and rollback work.
 
 Its tasks, T4 to T12, are in progress or done.
+
+### T72. A RAK5146 card that is in before ChirpStack is turned on (M1)
+
+Found in T9 on a FIBER (2026-12-14): with the card already on USB, `fiber platform enable
+chirpstack` and an apply installed everything, but there was no `/dev/rak5146` and the
+concentrator daemon did not start. The role's handler only runs `udevadm control --reload`, and a
+rule that is new is applied only to the next event of a device, which here comes with the next
+start. By hand, `udevadm trigger --action=add --name-match=/dev/ttyACM0` made the link and started
+the daemon and the forwarder at once. The same applies when the card is fitted while the FIBER is
+off and ChirpStack is turned on before the next start; it does not when the component is chosen in
+FIBER Setup (the rule is there before the card's first event).
+
+Also seen: the MQTT forwarder, started by the same event as the daemon, asked for the Gateway ID
+before the daemon had read it from the card (3 s) and panicked ("Could not read gateway id");
+systemd started it again and it ran. At the next start it came 15 s after the daemon and did not
+panic.
+
+- [ ] After the rule is written, replay the add event of the card's serial port (`udevadm trigger
+      --action=add` on the `tty` subsystem, limited to `0483:5740` if udev can match a parent's
+      attributes there; otherwise every `ttyACM` port), where udev runs; not in a container
+- [ ] Look at the forwarder's start: make it wait for the daemon's command socket, or leave the one
+      restart and say so in `docs/provisioning.md`
+- [ ] The converge test: the trigger is there and changes nothing on a second apply (no card in
+      CI)
+- [ ] On a FIBER with the card in: ChirpStack turned off, then on again with an apply, and the
+      gateway comes up without a restart
+
+- Needs: T9.
+- Done when: on a FIBER with the card already in, turning ChirpStack on brings the gateway up
+  without a restart, and a second apply changes nothing.
 
 ### M2. The agent's core and the south bridge
 
@@ -3117,6 +3110,68 @@ here now has `tls: true`, as FIBER Setup's has.
 
 - Needs: T70 (`605346e`).
 - Done when: release 1.2.0 is published, its files check out, and FIBER Setup names it.
+
+### T9. The `chirpstack` role (M1)
+
+Done 2026-12-14: on `fiber-19cb4010` (10.0.0.195, release 1.1.2) with a RAK5146 USB card and the
+cell at 4.0 V, the component turned on with `minipcie: rak5146` (`fiber platform enable
+chirpstack`, the apply 2 min 55 s, exit 0). The concentrator daemon read the card's Gateway ID
+`0016c001f136db1b` and heard frames within seconds; the gateway added in ChirpStack (tenant
+*ChirpStack*, through its API), its frame log showed 17 uplinks in 90 s (DevAddrs `260b639d`,
+`2700d445`, `2700d465`, `2700d4bc`; join requests from `70b3d57ed800522b`: devices nearby, not
+ours). After a restart all of it came up by itself: the card, the daemon, the forwarder, 12
+uplinks in ChirpStack in the first minute. Two flaws found, in T72: a card that is in before the
+component is turned on is not taken until the next start (the udev rule is only reloaded; here the
+card's event was replayed by hand), and the forwarder panics once when it starts before the
+daemon has read the card. No commit: nothing in the repository changed for it.
+State (2026-11-19): runs on a FIBER without a card, after one fix: ChirpStack refuses a password
+shorter than 8 characters ("Password must be at least 8 characters"), and FIBER Setup suggests
+`fiber`, so with its default the component failed at every try. The role now says so before it
+sets anything, with what to do (T36); what FIBER Setup should do is D25. With a longer password
+in `login.json`, as the message says, it came up: its login works, admin/admin is refused, Redis
+answers on loopback only, ChirpStack takes 43 MB. Waiting for a card.
+Earlier (2026-11-18): everything else is done, commit `26a78d0`, and its CI run (44197050069) is green: the API never answers to admin/admin during the
+apply, the seed's login works, Redis listens on loopback only, the API key is kept, the
+concentrator daemon and its udev rule are there, a second apply changes nothing. Tried
+first in a container with ChirpStack 4.20.0's own arm64 binary: `set-password --password-file`
+and `create-api-key` work before the first start, as the user `chirpstack`; `--stdin` wants a
+terminal. Settled: ChirpStack's user stays `admin` (its command line can only set the password
+of a user that exists), with the password typed into FIBER Setup; the service stays off until
+its password is set; the package's `region_eu868.toml` is used as it is (it has the eight
+channels); the MQTT forwarder runs only with the concentrator daemon, both started by udev. Read
+in the daemon's source (v4.7.1): over USB it sets up no reset line, so GPIO17, the buzzer, is
+left alone.
+
+A LoRaWAN network server on the FIBER, and with a RAK5146 USB card in the mini-PCIe slot also the
+gateway.
+
+- [x] ChirpStack's package source (in `docs/provisioning.md`, key vendored, fingerprint
+      checked); `chirpstack-sqlite` and `chirpstack-mqtt-forwarder`, installed so that they do
+      **not** start (`policy_rc_d: 101`); Debian's `redis-server`, on loopback
+- [x] `/etc/chirpstack/chirpstack.toml`: SQLite at `/var/lib/chirpstack/chirpstack.sqlite`
+      (write-ahead log, a busy timeout of 5 s), the API's address and a secret of our own, the
+      region from `lorawan.region`, the MQTT integration on the local broker in JSON. The
+      package's own region file for EU 868
+- [x] Before the first start, as the user `chirpstack`: `set-password --email admin
+      --password-file ...` from a file in `/run` that is deleted at once, then `create-api-key
+      --name fiber`, once (every call makes a new key); the key goes to `/etc/fiber/secrets`
+- [x] The concentrator daemon: the sx1302 tarball by its sha256, its settings (`rak_5146`,
+      `USB`, the port `/dev/rak5146`, its sockets under `/run`), our own unit bound to the
+      card's device
+- [x] The udev rule: USB `0483:5740` gets the name `/dev/rak5146` and starts the daemon. The
+      daemon is always installed with the component, never "when a card is there": the card can
+      appear long after the start
+- [x] The MQTT forwarder on the local broker, with the same topic prefix as the region
+- [x] In CI: at no moment does a socket answer with admin/admin; a second apply changes nothing
+- [x] On a FIBER with the card: the gateway shows uplinks in ChirpStack (2026-12-14, above)
+
+Watch out: the package would otherwise start at once on `0.0.0.0:8080` with admin/admin. Its
+source keeps one version of each package, so an exact pin breaks at the next upstream release:
+pin the major version. `0483:5740` is the id of any STM32 serial port, not of this card alone.
+The card is fed from the battery rail and goes away when the battery is low.
+
+- Needs: T6, T8; T2 (the level on mini-PCIe pin 22) for the part with a card.
+- Done when: the CI checks pass, and a FIBER with a card shows uplinks.
 
 ## Decisions ahead
 

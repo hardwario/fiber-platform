@@ -196,8 +196,11 @@ mini-PCIe card its own from the battery rail: `U27` (TPS62933, a buck converter 
 3.3 V (`VDD2`, its four 3.3 V pins; feedback 47 k over 15 k, 3.31 V), enabled by `POWER_EN` through
 a 0 R. The USB switch (`U1`, FSUSB42) takes its `SEL` from the USB-B socket's VBUS through a
 10 k / 10 k divider, which also goes to the CM4's `USB2_OTG_ID`: with no cable `SEL` is low and the
-card (`HSD1`) has the bus. The power button cuts the 5 V converter while it is
-held: it is a hardware switch that no GPIO reads.
+card (`HSD1`) has the bus. **A RAK5146 USB card** needs nothing on mini-PCIe pin 22 (GPIO11): it
+does not use that pin, and runs with GPIO11 left an input (seen 2026-12-14, and in RAK's
+datasheet). Its STM32's reset is pin 13, which goes only to TP96: the CM4 cannot reset the card,
+and only the power button (`POWER_EN`) or the cell taken out cuts its power. The power button
+cuts the 5 V converter while it is held: it is a hardware switch that no GPIO reads.
 
 ## Not determined from the schematic
 
@@ -206,15 +209,16 @@ held: it is a hardware switch that no GPIO reads.
   (2026-11-19). **The panel is mounted upside down:** sent as drawn, the picture is upside down;
   the agent turns it by 180 degrees, as the earlier software did, and then it is upright
   (`bench-checks.md`, check 2).
-- Whether the card's converter `U27` runs at all. Its `EN` is tied through R66 (0 R) to `POWER_EN`,
-  which R27 (10 k) pulls up to the +12 V rail and only the power button pulls down; no GPIO can
-  switch the card. The TPS62933's `EN` is rated to about 6 V (TI asks for under 5.5 V), so on this
-  net it may be overstressed. On 2026-11-23 a second unit with a cell at 3.84 V (above the
-  converter's 3.4 to 3.8 V start) showed no card on USB and the card's LED stayed dark. From the
-  schematic and the datasheet, not measured: `POWER_EN` (TP45), `BAT+` (TP38) and the card's 3.3 V
-  (C69, C70) would tell. If it is the `EN` level, the fix is a divider in place of R66.
-- Whether the RAK5146 USB card needs mini-PCIe pin 22 high or low (it is PERST#, active-low, on the
-  modem; RAK's SPI variants use it as an active-high reset).
+- Whether the card's converter `U27` is within its ratings. Its `EN` (net `EN_3.6V1`) is tied
+  through R66 (0 R) to `POWER_EN`, which R27 (10 k) pulls up to the +12 V rail and only the power
+  button pulls down; no GPIO can switch the card. The TPS62933's `EN` is rated to about 6 V (TI
+  asks for under 5.5 V), so on PoE it may be overstressed; on the cell alone the rail is the
+  cell's voltage, through Q4. It runs: with the cell at 4.0 V the card works on PoE
+  (2026-12-14); on the cell alone it was not tried with the card on USB. On 2026-11-23, with the
+  cell at 3.76 to 3.84 V and nothing on the USB-B socket, the card stayed off USB and its LED
+  dark. Not measured:
+  `POWER_EN` (TP45), `BAT+` (TP38) and the card's 3.3 V (C69, C70). If it is the `EN` level, the fix
+  is a divider in place of R66.
 - The radio's frequency band is not marked: it is set by software.
 - TCXO stability of the module.
 

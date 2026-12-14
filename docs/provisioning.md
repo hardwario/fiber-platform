@@ -302,10 +302,13 @@ gateway for a RAK5146 USB card in the mini-PCIe slot:
   not this card alone.
 
 Tested in the converge test, without a card. On a FIBER without a card (2026-11-19): it runs
-once its password is long enough (T36); not with a card. The Gateway Bridge: in the converge test,
-and on a FIBER where it was installed by hand with the same settings (2026-12-06), each time with
-a gateway made up for the test, whose frame ChirpStack took and then refused as unknown (T59). Not
-with a real gateway yet.
+once its password is long enough (T36). On a FIBER with a RAK5146 USB card (2026-12-14, release
+1.1.2): the gateway's uplinks show in ChirpStack, and all of it comes up by itself at a start; but
+a card that is in before the component is turned on is taken only at the next start, and the
+forwarder may panic once when it starts before the daemon has read the card (`TASKS.md`, T72).
+The Gateway Bridge: in the converge test, and on a FIBER where it was installed by hand with the
+same settings (2026-12-06), each time with a gateway made up for the test, whose frame ChirpStack
+took and then refused as unknown (T59). Not with a real gateway yet.
 
 ### The agent
 
