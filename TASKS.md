@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -34,6 +34,27 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
+
+### T73. Release 1.2.1: a RAK5146 card taken when ChirpStack is turned on (M1)
+
+State (2026-12-15): started at the maintainer's word ("yea, tag, release"), after T72. 1.2.1, a
+patch: what it brings since 1.2.0 is T72 (`47841a5`, `6c93535`, `78b2eae`, CI green 49506846801):
+a card that is in already is taken by the apply, and the MQTT forwarder is started by a path unit
+once the concentrator daemon answers, at the boot too. The rest since 1.2.0 is `TASKS.md` and the
+docs. The base stays Raspberry Pi OS Lite of 2026-12-05. `just check` on the version change
+passed (only the allowed RUSTSEC-2026-0110). Next: the version commit's CI, then the dry run.
+
+- [x] CI green on `main` (`0815233`, the same tree as `78b2eae`'s but `TASKS.md`; 49506846801 on
+      `78b2eae`)
+- [ ] The version commit: 1.2.1 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it
+- [ ] The release workflow's dry run on it: the release and the image built and tried
+- [ ] Tagged `v1.2.1`; published, its files checked against `SHA256SUMS` and their attestations
+- [ ] FIBER Setup names 1.2.1 (its catalog, its preview, the screenshots; `image/components.yaml`
+      the tag's, byte for byte)
+
+- Needs: T72 (`78b2eae`).
+- Done when: release 1.2.1 is published, its files check out, and FIBER Setup names it.
 
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
