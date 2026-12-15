@@ -7,8 +7,8 @@ How a release is made. What a release holds and how the installer uses it is in
 the ready-made image (2026-11-21); the first release, 1.0.0, was published with it on 2026-11-22
 (T51), 1.0.1 on 2026-11-23 (T54), 1.0.2 on 2026-12-06 (T57), 1.1.0 the same day (T60), 1.1.1 on
 2026-12-06 on Raspberry Pi OS Lite of 2026-12-05 (T61), 1.1.2 on 2026-12-07 (T64), 1.1.3 on
-2026-12-12 (T69), and 1.2.0 on 2026-12-13 (T71). The repository's *immutable releases* setting
-is on (since 2026-11-18).
+2026-12-12 (T69), 1.2.0 on 2026-12-13 (T71), and 1.2.1 on 2026-12-15 (T73). The repository's
+*immutable releases* setting is on (since 2026-11-18).
 
 ## What a release is
 

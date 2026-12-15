@@ -35,27 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T73. Release 1.2.1: a RAK5146 card taken when ChirpStack is turned on (M1)
-
-State (2026-12-15): started at the maintainer's word ("yea, tag, release"), after T72. 1.2.1, a
-patch: what it brings since 1.2.0 is T72 (`47841a5`, `6c93535`, `78b2eae`, CI green 49506846801):
-a card that is in already is taken by the apply, and the MQTT forwarder is started by a path unit
-once the concentrator daemon answers, at the boot too. The rest since 1.2.0 is `TASKS.md` and the
-docs. The base stays Raspberry Pi OS Lite of 2026-12-05. `just check` on the version change
-passed (only the allowed RUSTSEC-2026-0110). Next: the version commit's CI, then the dry run.
-
-- [x] CI green on `main` (`0815233`, the same tree as `78b2eae`'s but `TASKS.md`; 49506846801 on
-      `78b2eae`)
-- [ ] The version commit: 1.2.1 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
-      green on it
-- [ ] The release workflow's dry run on it: the release and the image built and tried
-- [ ] Tagged `v1.2.1`; published, its files checked against `SHA256SUMS` and their attestations
-- [ ] FIBER Setup names 1.2.1 (its catalog, its preview, the screenshots; `image/components.yaml`
-      the tag's, byte for byte)
-
-- Needs: T72 (`78b2eae`).
-- Done when: release 1.2.1 is published, its files check out, and FIBER Setup names it.
-
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
 State (2026-12-13): started at the maintainer's word ("we should improve the platform to make it
@@ -3303,6 +3282,41 @@ panic.
 - Needs: T9.
 - Done when: on a FIBER with the card already in, turning ChirpStack on brings the gateway up
   without a restart, and a second apply changes nothing.
+
+### T73. Release 1.2.1: a RAK5146 card taken when ChirpStack is turned on (M1)
+
+Done 2026-12-15: release 1.2.1 published (`a11aad7`, tag `v1.2.1`, run 49525147340; immutable,
+latest). FIBER Setup names it since its `d895031` (CI green, 49527802072); its users get it with
+FIBER Setup's next release. The bench FIBER (`fiber-19cb4010`) still runs 1.1.2.
+State (2026-12-15): started at the maintainer's word ("yea, tag, release"), after T72. 1.2.1, a
+patch: what it brings since 1.2.0 is T72 (`47841a5`, `6c93535`, `78b2eae`, CI green 49506846801):
+a card that is in already is taken by the apply, and the MQTT forwarder is started by a path unit
+once the concentrator daemon answers, at the boot too. The rest since 1.2.0 is `TASKS.md` and the
+docs. The base stays Raspberry Pi OS Lite of 2026-12-05. `just check` on the version change
+passed (only the allowed RUSTSEC-2026-0110). The version commit `a11aad7`, its CI
+(49522067544) and the dry run (49522081410) green. Tagged `v1.2.1` on `a11aad7`; published
+(run 49525147340), its files checked. FIBER Setup names it in `d895031` (its checks passed
+here: svelte-check, 29 web tests, fmt, clippy, 108 Rust tests; the screenshots redrawn, they
+show 1.2.1); its CI green on Windows, macOS and Linux (49527802072).
+
+- [x] CI green on `main` (`0815233`, the same tree as `78b2eae`'s but `TASKS.md`; 49506846801 on
+      `78b2eae`)
+- [x] The version commit: 1.2.1 in `agent/Cargo.toml` and the lock file, the docs' examples; CI
+      green on it (`a11aad7`, 49522067544)
+- [x] The release workflow's dry run on it: the release and the image built and tried
+      (49522081410)
+- [x] Tagged `v1.2.1`; published, its files checked against `SHA256SUMS` and their attestations
+      (run 49525147340, 2026-12-15 11:13 UTC; immutable, latest; the image 660 375 076 bytes,
+      3 598 712 832 unpacked as 1.2.0's, its sha256 `8ac27b66...` the same downloaded, in
+      `SHA256SUMS` and as GitHub's digest; the archive's `manifest.json` names 1.2.1 and
+      `a11aad7` and holds the path unit with `DefaultDependencies=no`; `install.sh` names 1.2.1
+      and the archive's sha256; the image, the archive and `install.sh` each with a provenance
+      attestation of the tag's run; `components.yaml` FIBER Setup's, byte for byte)
+- [x] FIBER Setup names 1.2.1 (its catalog, its preview, the screenshots; `image/components.yaml`
+      the tag's, byte for byte): `d895031`, CI green on Windows, macOS and Linux (49527802072)
+
+- Needs: T72 (`78b2eae`).
+- Done when: release 1.2.1 is published, its files check out, and FIBER Setup names it.
 
 ## Decisions ahead
 
