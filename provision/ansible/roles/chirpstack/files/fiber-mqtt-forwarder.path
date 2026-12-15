@@ -5,10 +5,19 @@
 # (read in its source, v4.6.1; seen on a FIBER, 2026-12-14). So the socket's appearing is the
 # signal, and systemd watches for it. While the socket is there, a forwarder that stops is
 # started again: to stop the gateway, stop fiber-concentratord.
+#
+# No default dependencies: they put a path unit before paths.target, and this one comes after the
+# daemon, which comes after basic.target, which comes after paths.target. When udev starts the
+# daemon during the boot, systemd breaks that loop by dropping this unit, and the forwarder never
+# starts (seen on a FIBER, 2026-12-15). sysinit.target comes through the daemon; the shutdown
+# ordering is kept here.
 [Unit]
 Description=FIBER: the MQTT forwarder started once the concentrator daemon answers
+DefaultDependencies=no
 BindsTo=fiber-concentratord.service
 After=fiber-concentratord.service
+Conflicts=shutdown.target
+Before=shutdown.target
 
 [Path]
 PathExists=/run/fiber-concentratord/command

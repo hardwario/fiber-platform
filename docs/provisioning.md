@@ -309,7 +309,10 @@ gateway for a RAK5146 USB card in the mini-PCIe slot:
   did (seen on a FIBER, 2026-12-14). So the socket's appearing is the signal, watched by systemd,
   with no timer of ours. While the socket is there, a forwarder that stops is started again: the
   gateway is stopped by stopping `fiber-concentratord`, which is what turning the component off
-  does first.
+  does first. The path unit has no default dependencies: they would put it before `paths.target`,
+  and as it comes after the daemon, which comes after `basic.target`, systemd drops it to break
+  that loop when udev starts the daemon during the boot (seen on a FIBER, 2026-12-15). The converge
+  test asks `systemd-analyze verify` whether starting the daemon loops with the boot's targets.
 - **A card that is in already** is taken by the apply, not at the next start. Where udev runs
   (`/run/udev/control`), an apply that finds no `/dev/rak5146` reads the rules again and sends
   the add event of the STM32 serial ports again (`udevadm trigger`), so a card that came before
@@ -324,8 +327,11 @@ Tested in the converge test, without a card. On a FIBER without a card (2026-11-
 once its password is long enough (T36). On a FIBER with a RAK5146 USB card (2026-12-14, release
 1.1.2): the gateway's uplinks show in ChirpStack, and all of it comes up by itself at a start.
 There, a card that was in before the component was turned on was taken only at the next start,
-and the forwarder panicked once, started before the daemon had read the card; both are what the
-points above answer (T72), which are not tried on a FIBER yet.
+and the forwarder panicked once, started before the daemon had read the card; the points above
+answer both (T72). Tried on that FIBER on 2026-12-15, with the role's files of T72 put into its
+release 1.1.2: the component turned off and on again, once with the card's name kept and once
+with it taken; a second apply; a restart. Each time the gateway came up without a restart of the
+FIBER, the forwarder started once and did not panic, and the uplinks showed in ChirpStack.
 The Gateway Bridge: in the converge test, and on a FIBER where it was installed by hand with the
 same settings (2026-12-06), each time with a gateway made up for the test, whose frame ChirpStack
 took and then refused as unknown (T59). Not with a real gateway yet.

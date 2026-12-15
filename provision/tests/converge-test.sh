@@ -386,6 +386,11 @@ systemctl show -P Wants fiber-concentratord | grep -qw fiber-mqtt-forwarder.path
     fail "the concentrator daemon does not bring the forwarder's path unit"
 grep -q 'SYSTEMD_WANTS}+="fiber-concentratord.service"$' /etc/udev/rules.d/99-fiber-rak5146.rules ||
     fail "the udev rule starts more than the concentrator daemon"
+# udev starts the daemon while the boot is still on its way, so starting it must not loop with the
+# boot's own targets (the path unit's default ordering did, on a FIBER). systemd-analyze breaks such
+# a loop as the boot does: it says so, and ends with 0.
+order=$(systemd-analyze verify --man=no fiber-concentratord.service basic.target 2>&1)
+! grep -q 'ordering cycle' <<< "$order" || fail "starting the concentrator daemon at the boot loops: $order"
 # No udev and no card here: the steps for a card that is in already start nothing.
 for unit in fiber-concentratord fiber-mqtt-forwarder.path chirpstack-mqtt-forwarder; do
     ! systemctl is-active --quiet "$unit" || fail "$unit runs without a card"

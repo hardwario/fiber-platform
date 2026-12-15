@@ -35,82 +35,6 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
-### T72. A RAK5146 card that is in before ChirpStack is turned on (M1)
-
-State (2026-12-14): started at the maintainer's word ("yes do it"). The computer is on another
-network since (192.168.0.112), so the FIBER is out of reach: the step on a FIBER waits. Found while
-designing: a notified handler is lost when the role fails later in the same apply (the short
-password does, in `bootstrap.yml`, after the rule is written), so the fix looks at the state on
-every apply instead: where udev runs and `/dev/rak5146` is missing, the rules are read again and
-the add event of the STM32 serial ports sent again; where the card has its name, the daemon and the
-forwarder are started (not waited for), which also covers ChirpStack turned off and on again (the
-name stays until the card's next event). "Where udev runs" is `/run/udev/control`: tried in a
-chroot made as the image's (the builder's `/sys` and `/dev` bound in), `udevadm control --ping`,
-`--reload` and `trigger` all print "Running in chroot, ignoring request" and end with 0, so `--ping`
-cannot tell. In trixie's systemd 257 the matches of `udevadm trigger` narrow each other (tried with
-`--dry-run`), and every USB serial port gets `ID_VENDOR_ID` from `usb_id` (60-serial.rules). The
-forwarder waits for the daemon's command socket (`ExecStartPre`, at most 30 s); it runs as
-`chirpstack`, as the daemon (read in its package, 4.6.1). Written: the role, the converge test's
-checks, the docs; `just lint-ansible`, `just check-converge` (every step; the second apply
-"chirpstack: up, nothing changed"; the footprint) and `just check` pass (2026-12-14). Committed
-and pushed at the maintainer's word. Left: the step on a FIBER, when it is reachable again
-(`fiber-19cb4010` runs 1.1.2 with ChirpStack and the card, so the fix has to reach it first: a
-release, or the role's two files copied into its release for the test and put back after).
-CI green on it (`47841a5`, 49388371251).
-2026-12-14, later: the maintainer asked for the forwarder's wait without a time constant (the 30 s
-poll in `ExecStartPre` felt like a hack). Read in the sources: the daemon (v4.7.1) has no
-`sd_notify`, and binds its sockets only after it has read the Gateway ID; the forwarder (v4.6.1)
-asks once, polls 100 ms and fails. So the socket's appearing is the only signal, and systemd's own
-way to act on a file appearing is a path unit: `fiber-mqtt-forwarder.path` (`PathExists=` on the
-command socket, `BindsTo=` and `After=` the daemon), brought by the daemon (`Wants=`); the udev
-rule starts the daemon only; `disable` stops the daemon first. Tried in a model under systemd 257
-(the converge test's image; a fake daemon with its socket after 3 s, a fake forwarder that fails
-when asked early): the old wiring (both started by udev) failed 5 times in half a second and hit
-the start limit, the forwarder dead for good; the new one starts the forwarder when the socket
-appears, first try; a forwarder stopped by hand is started again while the socket is there; the
-daemon stopped takes both with it, started again brings both; the daemon killed and restarted by
-`Restart=` brings the path unit and then the forwarder back. Written: the path unit, the role, the
-rule, the footprint, the converge test's checks, the docs; `just lint-ansible`, the converge test
-(the second apply "chirpstack: up, nothing changed"; the footprint, 0 paths not accounted for;
-turning ChirpStack off) and `just check` pass (2026-12-14). Committed and pushed at the
-maintainer's word, CI green (`6c93535`, 49393502921). Left: the step on a FIBER, as above.
-
-Found in T9 on a FIBER (2026-12-14): with the card already on USB, `fiber platform enable
-chirpstack` and an apply installed everything, but there was no `/dev/rak5146` and the
-concentrator daemon did not start. The role's handler only runs `udevadm control --reload`, and a
-rule that is new is applied only to the next event of a device, which here comes with the next
-start. By hand, `udevadm trigger --action=add --name-match=/dev/ttyACM0` made the link and started
-the daemon and the forwarder at once. The same applies when the card is fitted while the FIBER is
-off and ChirpStack is turned on before the next start; it does not when the component is chosen in
-FIBER Setup (the rule is there before the card's first event).
-
-Also seen: the MQTT forwarder, started by the same event as the daemon, asked for the Gateway ID
-before the daemon had read it from the card (3 s) and panicked ("Could not read gateway id");
-systemd started it again and it ran. At the next start it came 15 s after the daemon and did not
-panic.
-
-- [x] On every apply, where udev runs (`/run/udev/control`) and the card has no name: the rules
-      read again and the add event of the STM32 `ttyACM` ports sent again (`--property-match=
-      ID_VENDOR_ID=0483`); a card with its name gets its daemon and forwarder started, not waited
-      for. Not in a container, not in the image's chroot
-- [x] The forwarder waits for the daemon's command socket before it starts (at most 30 s);
-      replaced by the next step, at the maintainer's word
-- [x] The forwarder started by a path unit when the daemon's command socket appears, with no time
-      constant; the udev rule starts the daemon only; `disable` stops the daemon first. Tried in
-      a model under systemd 257; `just lint-ansible`, the converge test, `just check` (2026-12-14)
-- [x] `just lint-ansible`; the converge test: the forwarder's wait is in its unit as systemd reads
-      it, nothing of the card's runs there (no udev, no card), a second apply changes nothing
-      (2026-12-14, with `just check`)
-- [x] `docs/provisioning.md`: the rule's paragraph, a new one for a card that is in already, and
-      what was tried
-- [ ] On a FIBER with the card in: ChirpStack turned off, then on again with an apply, and the
-      gateway comes up without a restart; at that start and at a restart of the FIBER, the
-      forwarder starts once, without a panic
-
-- Needs: T9.
-- Done when: on a FIBER with the card already in, turning ChirpStack on brings the gateway up
-  without a restart, and a second apply changes nothing.
-
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
 State (2026-12-13): started at the maintainer's word ("we should improve the platform to make it
@@ -3218,6 +3142,146 @@ The card is fed from the battery rail and goes away when the battery is low.
 
 - Needs: T6, T8; T2 (the level on mini-PCIe pin 22) for the part with a card.
 - Done when: the CI checks pass, and a FIBER with a card shows uplinks.
+
+### T72. A RAK5146 card that is in before ChirpStack is turned on (M1)
+
+Done 2026-12-15: on `fiber-19cb4010` (10.0.0.195, release 1.1.2, ChirpStack on, the RAK5146 USB
+card in), with the role's files of main put into its release for the test and its own put back
+after. ChirpStack turned off and on again, once with the card's name kept and once with it
+taken (the T9 case: the apply sent the card's event again); each time the gateway came up
+without a restart of the FIBER, and the path unit started the forwarder within 25 ms of the
+daemon's socket, once, without a panic (`NRestarts=0`). A second apply: "chirpstack: up,
+nothing changed". The first restart found a flaw: the path unit's default ordering made a loop
+with the boot's targets, and systemd dropped the unit; fixed with `DefaultDependencies=no`, and
+the converge test now asks `systemd-analyze verify`. After the fix, a restart: no loop, the
+forwarder started once, without a panic, 8 uplinks in ChirpStack in the first minute. Checked:
+`just lint-ansible`, the converge test, `just check`. Commits `47841a5`, `6c93535`, and the fix
+of the boot's loop.
+State (2026-12-14): started at the maintainer's word ("yes do it"). The computer is on another
+network since (192.168.0.112), so the FIBER is out of reach: the step on a FIBER waits. Found while
+designing: a notified handler is lost when the role fails later in the same apply (the short
+password does, in `bootstrap.yml`, after the rule is written), so the fix looks at the state on
+every apply instead: where udev runs and `/dev/rak5146` is missing, the rules are read again and
+the add event of the STM32 serial ports sent again; where the card has its name, the daemon and the
+forwarder are started (not waited for), which also covers ChirpStack turned off and on again (the
+name stays until the card's next event). "Where udev runs" is `/run/udev/control`: tried in a
+chroot made as the image's (the builder's `/sys` and `/dev` bound in), `udevadm control --ping`,
+`--reload` and `trigger` all print "Running in chroot, ignoring request" and end with 0, so `--ping`
+cannot tell. In trixie's systemd 257 the matches of `udevadm trigger` narrow each other (tried with
+`--dry-run`), and every USB serial port gets `ID_VENDOR_ID` from `usb_id` (60-serial.rules). The
+forwarder waits for the daemon's command socket (`ExecStartPre`, at most 30 s); it runs as
+`chirpstack`, as the daemon (read in its package, 4.6.1). Written: the role, the converge test's
+checks, the docs; `just lint-ansible`, `just check-converge` (every step; the second apply
+"chirpstack: up, nothing changed"; the footprint) and `just check` pass (2026-12-14). Committed
+and pushed at the maintainer's word. Left: the step on a FIBER, when it is reachable again
+(`fiber-19cb4010` runs 1.1.2 with ChirpStack and the card, so the fix has to reach it first: a
+release, or the role's two files copied into its release for the test and put back after).
+CI green on it (`47841a5`, 49388371251).
+2026-12-14, later: the maintainer asked for the forwarder's wait without a time constant (the 30 s
+poll in `ExecStartPre` felt like a hack). Read in the sources: the daemon (v4.7.1) has no
+`sd_notify`, and binds its sockets only after it has read the Gateway ID; the forwarder (v4.6.1)
+asks once, polls 100 ms and fails. So the socket's appearing is the only signal, and systemd's own
+way to act on a file appearing is a path unit: `fiber-mqtt-forwarder.path` (`PathExists=` on the
+command socket, `BindsTo=` and `After=` the daemon), brought by the daemon (`Wants=`); the udev
+rule starts the daemon only; `disable` stops the daemon first. Tried in a model under systemd 257
+(the converge test's image; a fake daemon with its socket after 3 s, a fake forwarder that fails
+when asked early): the old wiring (both started by udev) failed 5 times in half a second and hit
+the start limit, the forwarder dead for good; the new one starts the forwarder when the socket
+appears, first try; a forwarder stopped by hand is started again while the socket is there; the
+daemon stopped takes both with it, started again brings both; the daemon killed and restarted by
+`Restart=` brings the path unit and then the forwarder back. Written: the path unit, the role, the
+rule, the footprint, the converge test's checks, the docs; `just lint-ansible`, the converge test
+(the second apply "chirpstack: up, nothing changed"; the footprint, 0 paths not accounted for;
+turning ChirpStack off) and `just check` pass (2026-12-14). Committed and pushed at the
+maintainer's word, CI green (`6c93535`, 49393502921). Left: the step on a FIBER, as above.
+2026-12-15: the maintainer is back at the FIBER ("test it"); `fiber-19cb4010` answers at
+10.0.0.195, 1.1.2, ChirpStack on, the gateway running. The chirpstack role is the same in 1.1.2
+and 1.2.0, so main's five changed files of the role go into its release
+(`/opt/fiber/releases/1.1.2`), its own copy saved first in `~fiber/t72-backup/`. The plan: (a)
+ChirpStack off, then on (the card keeps its name); (b) off, the name taken by an event without the
+rule, then on (the T9 case); (c) a second apply changes nothing; (d) a restart with ChirpStack on.
+Each time: the forwarder's starts and `NRestarts`, no panic, uplinks. After: the release's own
+files back, the path unit removed, an apply, so the FIBER is plain 1.1.2 again.
+Files in at 09:43 (the four the release had matched `v1.1.2` byte for byte). Off: "chirpstack: off,
+3 changes", 132 s, the four services stopped, the rule gone, `/dev/rak5146` kept. (a) On: "up, 9
+changes", 168 s; the daemon started at 09:48:23, its command socket at 09:48:26.568, the forwarder
+started by the path unit the same second, Gateway ID 5 ms later; no panic, `NRestarts=0`, 4 frames
+in the first 30 s.
+Off again (3 changes, 132 s), then the card's add event sent by hand without the rule: the name
+went, the card stayed on USB (the T9 state). (b) On: "up, 6 changes", 170 s; "The card's event
+sent again" changed, the name back, the daemon started by udev at 09:54:07, its Gateway ID at
+09:54:10.498, the forwarder started 7 ms later; no panic, `NRestarts=0`, 4 frames in 30 s.
+(c) A second apply: "chirpstack: up, nothing changed", 162 s, no unit started or stopped; uplinks
+in ChirpStack (JoinRequests of devices nearby), no "Object does not exist". (d) The restart at
+09:58: **a flaw.** The card on USB at 4.4 s, the daemon started by udev at 8.2 s, its socket at
+11.6 s, but the path unit never started, so no forwarder and nothing in ChirpStack. The journal:
+"Found ordering cycle on paths.target/start ... Job fiber-mqtt-forwarder.path/start deleted to
+break ordering cycle". A path unit has `Before=paths.target` by default; this one is `After=` the
+daemon, which is `After=basic.target`, which is after `paths.target`. At runtime (a, b, the model,
+the converge test) `paths.target` is reached long before, so the loop never showed. The fix:
+`DefaultDependencies=no` in the path unit, `Conflicts=` and `Before=shutdown.target` kept by hand
+(`sysinit.target` comes through the daemon it is bound to). Tried in the model under systemd 257
+with the daemon started in the boot's own transaction: as it was, nothing ran after the boot; with
+the fix the forwarder started first try. `systemd-analyze verify --man=no
+fiber-concentratord.service basic.target` prints the cycle (on the FIBER's real units too) and exits 0, so the converge test
+looks for "ordering cycle" in its output. Written: the path unit, the converge test's check (tried
+in a container on the FIBER's real daemon unit: fails on the old path unit, passes on the new),
+the docs; `just lint-ansible` passes; the converge test running. On the FIBER: the new path unit
+in, an apply ("up, 1 change"), `systemd-analyze verify` silent. (d) again, restart at 10:06: no
+cycle; the daemon and the path unit started at 8.2 s, the socket at 11.6 s, the forwarder at
+22.9 s (its package's unit waits for `network-online.target`, the Wi-Fi), once, no panic,
+`NRestarts=0`; 8 uplinks in ChirpStack in the first minute, no "Object does not exist". (b) again
+with the final files at 10:08: off (3 changes), the name taken, on ("up, 6 changes"): the event
+sent again, the daemon and the path unit at 10:13:16, the socket at 10:13:19.614, the forwarder
+25 ms later, no panic, `NRestarts=0`. (c) again: "chirpstack: up, nothing changed", no unit started
+or stopped; 33 uplinks in ChirpStack since 10:13, none refused. The converge test passed (every
+step; 9b nothing changed; the footprint 0 not accounted for). Next: the FIBER back to plain
+1.1.2 (the release's files from `~fiber/t72-backup/`, the path unit removed, an apply, the
+release checked against its `manifest.json`), then `just check`. Done: the role's files as
+saved, the path unit gone, the apply "up, 4 changes" (1.1.2's rule and drop-in back), the
+gateway running; the role matches 1.1.2's manifest (`bin/fiber`, swapped on 2026-12-12, and
+the installer's `.complete` were not this task's). `just check` passes (2026-12-15).
+
+Found in T9 on a FIBER (2026-12-14): with the card already on USB, `fiber platform enable
+chirpstack` and an apply installed everything, but there was no `/dev/rak5146` and the
+concentrator daemon did not start. The role's handler only runs `udevadm control --reload`, and a
+rule that is new is applied only to the next event of a device, which here comes with the next
+start. By hand, `udevadm trigger --action=add --name-match=/dev/ttyACM0` made the link and started
+the daemon and the forwarder at once. The same applies when the card is fitted while the FIBER is
+off and ChirpStack is turned on before the next start; it does not when the component is chosen in
+FIBER Setup (the rule is there before the card's first event).
+
+Also seen: the MQTT forwarder, started by the same event as the daemon, asked for the Gateway ID
+before the daemon had read it from the card (3 s) and panicked ("Could not read gateway id");
+systemd started it again and it ran. At the next start it came 15 s after the daemon and did not
+panic.
+
+- [x] On every apply, where udev runs (`/run/udev/control`) and the card has no name: the rules
+      read again and the add event of the STM32 `ttyACM` ports sent again (`--property-match=
+      ID_VENDOR_ID=0483`); a card with its name gets its daemon and forwarder started, not waited
+      for. Not in a container, not in the image's chroot
+- [x] The forwarder waits for the daemon's command socket before it starts (at most 30 s);
+      replaced by the next step, at the maintainer's word
+- [x] The forwarder started by a path unit when the daemon's command socket appears, with no time
+      constant; the udev rule starts the daemon only; `disable` stops the daemon first. Tried in
+      a model under systemd 257; `just lint-ansible`, the converge test, `just check` (2026-12-14)
+- [x] `just lint-ansible`; the converge test: the forwarder's wait is in its unit as systemd reads
+      it, nothing of the card's runs there (no udev, no card), a second apply changes nothing
+      (2026-12-14, with `just check`)
+- [x] `docs/provisioning.md`: the rule's paragraph, a new one for a card that is in already, and
+      what was tried
+- [x] The path unit started at the boot too: `DefaultDependencies=no`, the shutdown ordering kept
+      by hand; the converge test runs `systemd-analyze verify` on the daemon and `basic.target`
+      and fails on an ordering cycle; the docs (2026-12-15: `just lint-ansible`, the converge
+      test)
+- [x] On a FIBER with the card in: ChirpStack turned off, then on again with an apply, and the
+      gateway comes up without a restart; at that start and at a restart of the FIBER, the
+      forwarder starts once, without a panic (2026-12-15, `fiber-19cb4010`, 1.1.2 with the
+      role's files of main; the first restart found the ordering cycle above)
+
+- Needs: T9.
+- Done when: on a FIBER with the card already in, turning ChirpStack on brings the gateway up
+  without a restart, and a second apply changes nothing.
 
 ## Decisions ahead
 
