@@ -3155,8 +3155,8 @@ nothing changed". The first restart found a flaw: the path unit's default orderi
 with the boot's targets, and systemd dropped the unit; fixed with `DefaultDependencies=no`, and
 the converge test now asks `systemd-analyze verify`. After the fix, a restart: no loop, the
 forwarder started once, without a panic, 8 uplinks in ChirpStack in the first minute. Checked:
-`just lint-ansible`, the converge test, `just check`. Commits `47841a5`, `6c93535`, and the fix
-of the boot's loop.
+`just lint-ansible`, the converge test, `just check`. Commits `47841a5`, `6c93535`, `78b2eae`
+(the fix of the boot's loop; CI green, 49506846801).
 State (2026-12-14): started at the maintainer's word ("yes do it"). The computer is on another
 network since (192.168.0.112), so the FIBER is out of reach: the step on a FIBER waits. Found while
 designing: a notified handler is lost when the role fails later in the same apply (the short
