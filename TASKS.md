@@ -19,7 +19,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
-| M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
+| M0 | Foundations and bench checks | T1 to T3, T74 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
 | M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
@@ -1220,7 +1220,42 @@ again and brought up to date before the first one is ticked.
 
 ### M0. Foundations and bench checks
 
-Its tasks, T1 to T3, are in progress or done.
+Its tasks, T1 to T3, are in progress or done; T74 is ahead.
+
+#### T74. Renovate keeps the locks current (D33) (M0)
+
+D33 (2026-12-12): Renovate or something like it, over the coming weeks; until then CI's
+`cargo audit` catches a known vulnerability at the next push. Written in the night of 2026-12-16
+from Renovate's documentation (through Context7, not tried): its `cargo` manager keeps
+`Cargo.lock` and has lock file maintenance; one dependency's update in several package files is
+one branch by default (D33's complaint was `postcard` moved for the agent and not the
+firmwares); the `github-actions` manager updates a commit pinned with its version in a comment
+(`helpers:pinGitHubActionDigests`), which is how AGENTS.md pins every action; and it takes the
+version in the nearest `rust-toolchain.toml` as the Rust limit for its `cargo` updates, so no
+update needs a newer Rust than the TOWER pin allows, but only with its `rust-toolchain` manager
+on.
+
+- [x] Where it runs and where the shared configuration lives: D37, answered 2026-12-16: on the
+      private GitLab's CI, a job for each platform, the preset in a repository of its own
+- [ ] `renovate.json` here, extending the shared one: the five locks (the root, `firmware/south`,
+      `firmware/north`, `examples/rust`, `hil/radio-spike`), lock file maintenance weekly, every
+      cargo call `--locked` in CI as before
+- [ ] Never by the bot: the four TOWER crates (git, one `rev`; AGENTS.md, "The TOWER pin") and
+      `rust-toolchain.toml` with the workflows' `RUST_TOOLCHAIN` (D21): the `rust-toolchain`
+      manager left on for the limit, its updates turned off. Checked on a dry run (the
+      `--dry-run` log names what it would update), not assumed
+- [ ] The actions: their digests and version comments kept as AGENTS.md has them; `canary.yml`
+      and `release.yml` keep their rights (D22): a Renovate pull request changes a workflow, so
+      its review is the maintainer's
+- [ ] A dependency of a `crates/*` crate moves in the firmware locks too (a path user keeps its
+      own lock); CI fails a lock left behind (`--locked`), so the first such pull request shows
+      whether Renovate updates both or needs a step of its own
+- [ ] The first pull requests read and merged by the maintainer; `just check` and CI green on
+      each; nothing merges by itself unless the maintainer says so
+
+- Needs: D37 (answered 2026-12-16).
+- Done when: Renovate's pull requests come for this repository's five locks and its actions,
+  none for TOWER or the toolchain, and the first ones are merged with CI green.
 
 ### M1. Provisioning
 
@@ -3516,6 +3551,20 @@ None open.
 
 ## Decisions done
 
+- **D37. Where does Renovate run, and where is its shared configuration?** (T74, after D33) D33
+  wants one configuration for GitHub and the private GitLab. Choices:
+  1. Self-hosted on the private GitLab's CI (GitLab's `renovate-runner` template), one scheduled
+     pipeline with a job for each platform (GitLab, and GitHub with a token of a GitHub App), the
+     shared preset in a repository of its own.
+  2. Self-hosted on GitHub Actions (`renovatebot/github-action`) for GitHub, and the GitLab
+     template for GitLab: two places that run it, one preset.
+  3. Mend's hosted Renovate app on GitHub, and self-hosted on GitLab.
+  **Recommended: 1.** One place runs it and holds its tokens, and the private GitLab's runners
+  already exist; HARDWARIO's own word on where tokens may live decides it, which is why it is
+  asked. Not tried.
+  **Answered (2026-12-16):** choice 1, self-hosted on the private GitLab's CI, one scheduled
+  pipeline with a job for each platform, the shared preset in a repository of its own (T74).
+
 - **D36. Error codes beside the sentences?** (T28, issue 4, proposal B) The app has to match
   `wrong password`, `no such network` and `no address` to tell the user something useful; any
   change of wording turns them into a general failure. The answer's format is MQTT's
@@ -3571,7 +3620,7 @@ None open.
   2. Renovate, self-hosted, on GitHub and the private GitLab alike, with one shared configuration.
   3. No bot: a task before each release that moves every lock.
   **Answered (2026-12-12):** Renovate or something like it, brought in over the coming weeks (a
-  task of its own, not written yet). Dependabot goes now from every repository of the `hardwario`
+  task of its own: T74, written 2026-12-16, with D37 for where it runs). Dependabot goes now from every repository of the `hardwario`
   organization, and an enforced security configuration keeps its alerts and security updates off
   (T65). Until then, a known vulnerability is caught here by CI's `cargo audit`, at the next push
   (the weekly canary does not run it).
