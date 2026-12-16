@@ -4,9 +4,9 @@ Six questions that documents cannot answer. Each takes minutes on a real FIBER a
 risk from the plan, so they come before the work that depends on them (`TASKS.md`: T2 for checks
 1 to 3 and 6, T22 for check 4, T3 for check 5).
 
-**Status: checks 5 (2026-11-17), 1 and 2 (2026-11-19) are answered; checks 4 and 6 in part
-(2026-11-19 to 21); 3 waits for a cell, without which the card has no power.** Fill in the result
-and the date as they are answered.
+**Status: checks 5 (2026-11-17), 1 and 2 (2026-11-19) and 3 (2026-12-14) are answered; checks 4
+and 6 in part (2026-11-19 to 21, 2026-12-12). Check 1 on one unit only.** Fill in the result and
+the date as they are answered.
 
 What is needed: a FIBER-R2 rev 2.1 reachable over SSH, written by FIBER Setup with the FIBER
 software turned off (a plain Raspberry Pi OS); for check 4 also a TOWER Core Module.
@@ -44,8 +44,10 @@ The south bridge of this unit was not factory-fresh: its option bytes are those 
 production script (`0xEEFFFEAA`) but for the reset pin's mode (`NRST_MODE` 3, the factory's
 input and output, where the script set 1, input only). Bit 8 (`BOREN`) is 0: the brown-out reset is
 off, as `hardware.md` warns about that script. `nBOOT_SEL` is already 0, so the new firmware's
-one-time fix changes nothing on such a unit. Only one unit was at hand: what other production units
-carry is not known.
+one-time fix changes nothing on such a unit. Only one unit was probed: what other production units
+carry is not known. On a second unit (`fiber-19cb4010`) the agent wrote the south bridge's image
+itself (2026-12-12, `TASKS.md`, T66), so its CM4 reaches that bootloader too; the probe was not
+run there, so its option bytes were not read.
 
 If the south bridge does not answer on a unit whose firmware runs, its `nBOOT_SEL` bit is
 probably still 1 (the BOOT0 pin is ignored): that unit can only be reached over SWD, and the new

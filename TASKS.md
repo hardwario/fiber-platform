@@ -187,7 +187,10 @@ not used on the USB card, pin 13 resets its STM32 (on the FIBER: TP96 only), pin
 UART input (so GPIO10 reads high while the card has its 3.3 V). Not measured (no meter at the
 bench): `POWER_EN`, `BAT+`, the card's 3.3 V, so whether `U27`'s `EN` is overstressed on PoE stays
 open. Written into `docs/bench-checks.md` and `docs/hardware.md`. Left: the probe on a second unit,
-and the docs step for the rest.
+and the docs step for the rest. 2026-12-16 (night, no bench): the docs step done (the page's
+status line still said check 3 waited for a cell); the second unit's south bridge was written by
+the agent on 2026-12-12 (T66), so its bootloader answers there too, but its option bytes were
+never read. Left: the probe on that unit, which needs the agent stopped (the maintainer's word).
 State (2026-11-19): everything that needs no eyes, ears or hands is answered, on one unit; what is
 left needs someone at the bench. Evening: the FIBER shut down cleanly (release `0.1.0-bench.12`,
 the north bridge holding the spike's receive image) for the maintainer to fit a RAK5146 card;
@@ -252,8 +255,11 @@ these answers, and each takes minutes ([`docs/bench-checks.md`](docs/bench-check
       card appear on USB (`0483:5740`). 2026-12-14: none is needed; GPIO11 left an input reading
       low, the card is on USB 13 s after the start, and RAK's datasheet says the USB card does not
       use pin 22 (`fiber-19cb4010`, the cell at 4.0 V, nothing on the USB-B socket)
-- [ ] Write every result, with the date, into `docs/bench-checks.md`, and correct
-      `docs/hardware.md` where the board disagrees with it
+- [x] Write every result, with the date, into `docs/bench-checks.md`, and correct
+      `docs/hardware.md` where the board disagrees with it (2026-12-16: every answer is there
+      with its date, check 3 in `hardware.md` too; the page's status line put right, and the
+      second unit's south bridge written by the agent noted under check 1). The probe on a
+      second unit, above, stays open
 
 Watch out: the probe resets both microcontrollers, and no other program may hold the two serial
 ports (stop the earlier FIBER software if the unit has it). After any access over SWD an
