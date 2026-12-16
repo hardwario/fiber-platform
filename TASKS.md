@@ -187,7 +187,7 @@ not used on the USB card, pin 13 resets its STM32 (on the FIBER: TP96 only), pin
 UART input (so GPIO10 reads high while the card has its 3.3 V). Not measured (no meter at the
 bench): `POWER_EN`, `BAT+`, the card's 3.3 V, so whether `U27`'s `EN` is overstressed on PoE stays
 open. Written into `docs/bench-checks.md` and `docs/hardware.md`. Left: the probe on a second unit,
-and the docs step for the rest. 2026-12-16 (night, no bench): the docs step done (the page's
+and the docs step for the rest. 2026-12-16 (night, no bench): the docs step done (`86ec23c`; the page's
 status line still said check 3 waited for a cell); the second unit's south bridge was written by
 the agent on 2026-12-12 (T66), so its bootloader answers there too, but its option bytes were
 never read. Left: the probe on that unit, which needs the agent stopped (the maintainer's word).
@@ -516,7 +516,8 @@ D36 written. The maintainer answered D34 to D36 on 2026-12-16, each with choice 
 the last phone kept; 5 minutes without a request, 30 minutes at most; a `code` beside `error` on
 MQTT and Bluetooth). Written the same day: `docs/ble.md` after them, the codes in
 `docs/mqtt-api.md` (the agent's side is T75), *Forget the phone* in `docs/front-panel.md`. Next:
-the commit, then the answer on issue 4, which the maintainer reads before it is posted.
+none on our side: committed as `493c2d5`, CI green (run 49749562282), and the answer is on issue 4 (posted
+2026-12-16, read by the maintainer first). Next: the app's side says on the issue whether it agrees.
 State (2026-11-22): the draft of `docs/ble.md` is written. The maintainer had a merge request
 made to HARDWARIO Manager that speaks it (T52, `apps/manager!515`); its review is the app's
 answer. The FIBER's side (T29) is not built before they agree. Settled for the draft: the requests and answers are the same JSON as on MQTT; a message
@@ -551,7 +552,8 @@ A new, small profile (D3), agreed with the people who make the app before any co
       recommended; `docs/ble.md` lists them under "Not decided here"
 - [x] `docs/ble.md` and T29 after the answers (2026-12-16): the bond of the last phone, the
       window from the last request with 30 minutes at most, `code` beside `error` (T75 for MQTT)
-- [ ] An answer on issue 4: the maintainer said to post it (2026-12-16), after reading the text
+- [x] An answer on issue 4, read by the maintainer and posted (2026-12-16,
+      `issuecomment-7763947790`): every finding and proposal, and what the profile says now
 - [ ] Agreed with the HARDWARIO Manager app
 
 - Done when: the app's side has said yes to the document.
@@ -981,7 +983,8 @@ the confirmation) and three small ones; all four fixed with 3 more tests. A seco
 fixed code found no fault at TOWER's timing, and one gap (with a lost confirmation the 900 ms
 without answers held all 3 tries of an uplink): the gateway now answers again from 1.4 s after
 the reveal, with one more test; `just check` passes (the steps below). Next: the maintainer reads it and says whether to commit; then the bench
-(a release, or a bench build, with this firmware). Not committed; not run on a FIBER.
+(a release, or a bench build, with this firmware). Committed as `9eec3aa`, CI green (run 49749562282); not run on
+a FIBER. Next: the bench build, when the maintainer is at the bench.
 
 D30: a node's messages must not be lost while another node pairs. On the bench (2026-11-23, T27)
 2 of 40 events of a clicking node were lost during a pairing: the north bridge serves one
@@ -1048,7 +1051,7 @@ gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_R
       it misses are unknown nodes' or forged ones in less than 0.5 s per handshake. A fifth
       uplink in a failed handshake can still be lost (the room stays full to the wait's end).
       `docs/firmware/radio.md` and `radio-compat.md` say so. `just check` passes after it
-- [ ] Committed and pushed, CI green (the maintainer said so, 2026-12-16)
+- [x] Committed and pushed, CI green (run 49749562282) (the maintainer said so, 2026-12-16): `9eec3aa`
 - [ ] A bench build (`just release`, served to the bench FIBER, as before the first release; the
       agent writes the north bridge by itself), not a tag: the maintainer's word (2026-12-16) is
       to tag only after the bench holds
@@ -1235,7 +1238,7 @@ version in the nearest `rust-toolchain.toml` as the Rust limit for its `cargo` u
 update needs a newer Rust than the TOWER pin allows, but only with its `rust-toolchain` manager
 on.
 
-- [x] Where it runs and where the shared configuration lives: D37, answered 2026-12-16: on the
+- [x] Where it runs and where the shared configuration lives: D37, answered 2026-12-16 (`5d6e70b`): on the
       private GitLab's CI, a job for each platform, the preset in a repository of its own
 - [ ] `renovate.json` here, extending the shared one: the five locks (the root, `firmware/south`,
       `firmware/north`, `examples/rust`, `hil/radio-spike`), lock file maintenance weekly, every
@@ -1279,7 +1282,8 @@ MQTT and Bluetooth alike, so that a client matches the code and not the words. T
 written first, in `docs/mqtt-api.md` ("Requests") and `docs/ble.md`.
 
 - [x] The codes in `docs/mqtt-api.md`, one for each error the agent answers today (read in
-      `agent/src/agent/`, `crates/flasher`), and Bluetooth's own in `docs/ble.md` (2026-12-16)
+      `agent/src/agent/`, `crates/flasher`), and Bluetooth's own in `docs/ble.md` (2026-12-16,
+      `493c2d5`)
 - [ ] `Answer` carries a code: an enum of the table's codes, `failed` for anything else; the
       requests, the flasher's errors and the radio service's answer with theirs
 - [ ] `fiber` itself: what it prints stays the `error`; check that nothing in it matches words
@@ -3431,7 +3435,8 @@ night from GitHub: `fiber/` there has every page this task wrote (installation, 
 advanced installation, LoRaWAN, MQTT over TLS, a changelog); the examples name release 1.2.0 and
 TOWER's `cb3b25c`. Two things for the maintainer: the example of `fiber status` shows made-up
 image CRCs (`0x6f1c2a90`, `0x1a2b3c4d`), and `../docs` on this computer still holds this task's
-first drafts of 2026-11-21, uncommitted, which the published pages replace.
+first drafts of 2026-11-21, uncommitted, which the published pages replace. Recorded in
+`24dc0b8`.
 State (2026-11-21): started at the maintainer's word, written in full (not as a draft) in
 `../docs/fiber`, kept on this computer: the site publishes what is pushed, and until a FIBER Setup
 that installs the platform is out (T12, D24) its readers' FIBER Setup installs the earlier
@@ -3473,7 +3478,8 @@ Done 2026-12-16: the "Done when" held on a FIBER since 2026-11-21 (M2's three li
 bridge flashed by the agent on its own, a stopped flash and a power cut recovered, the fallback
 pattern when the agent stops). The last step, the mini-PCIe lines, closed at the maintainer's
 word (2026-12-16): `none` and `rak5146` need nothing on GPIO10 and 11 (T2's check 3), and the
-LTE modem's PERST# and DTR go with the LTE component, under "Not planned".
+LTE modem's PERST# and DTR go with the LTE component, under "Not planned". Commit `623b8a4`,
+CI green (run 49749562282).
 State (2026-12-16, night): the last open step, the mini-PCIe lines, read again after T2's check 3
 (2026-12-14): a RAK5146 USB card needs nothing on GPIO10 or 11 (it does not use pin 22, and pin
 31 is its GPS's input), and runs with both left inputs, which is what the agent does today
