@@ -201,8 +201,10 @@ uses a counter twice (D8). The gateway sends nothing before the first `Settings`
 | `PairingOpen` | `seconds` (`u16`: 10 to 600; 60 is TOWER's default) |
 | `PairingCancel` | none |
 
-While a window is open the north bridge listens for requests to join; the uplinks of known nodes
-wait until it closes (they send again, as TOWER's own gateway does).
+While a window is open the north bridge listens for requests to join, and goes on taking in the
+uplinks of known nodes beside them (D30, T53; TOWER's own gateway does not): an `Uplink` comes as
+outside a window. Those taken in during a handshake come when it ends, before its `Paired`, and
+no `Delivery` follows them ([`radio.md`](radio.md), "Pairing a node").
 
 ### `HelloRequest`, `StatusRequest`
 

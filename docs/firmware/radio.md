@@ -121,6 +121,30 @@ commitment round, the numeric comparison of Bluetooth LE Secure Connections.
   20 ms after it, like an acknowledgement.
 - **The node chooses its address,** and keeps it. The gateway pairs the first node whose
   confirmation is right, and the agent adds it with its new key and counter 0.
+- **The other nodes go on while a window is open** (D30, T53), which TOWER's gateway does not do:
+  it listens for requests only, so a paired node's frames are neither acknowledged nor taken in
+  until the window ends. Here every frame heard in the window that is not a pairing frame is taken
+  as outside a window, with these limits:
+  - **Between handshakes,** a new uplink is acknowledged and passed on at once, and what waits for
+    its node is sent after it, the window staying open.
+  - **During a handshake,** a new uplink is kept, up to 4, and passed on when the handshake ends.
+    A fifth is left. A confirmed one is acknowledged without the downlink flag (the node would
+    listen in vain: the gateway cannot send while it waits for the joining node), so what waits
+    for that node goes after its next uplink.
+  - **Near the joining node's frames** nothing that draws an answer is taken in: not in the wait
+    for the nonce (about 30 ms after the gateway's answer, 300 ms at most), nor from 1.0 s to
+    1.4 s after the reveal, when the confirmation comes (the node's shared secret: TOWER measured
+    1185 ms on a Core Module). An answer then could cover the nonce or the confirmation, and the
+    joining node sends each once. A confirmed uplink left so comes again: a TOWER node tries 3
+    times, at least 432 ms from the first try to the third, so one try falls outside those
+    400 ms. An unconfirmed one draws no answer and is kept. A keyed join is answered only where
+    an uplink is acknowledged.
+  - **A second request to join** during a handshake is not answered.
+
+  Tested on the computer; not run on a FIBER yet. A node that confirms in less than 1.1 s or
+  more than 1.4 s after the reveal could meet an acknowledgement; TOWER's Core Module takes
+  1.2 s. A fifth uplink in a handshake whose confirmation never comes can be lost: the 4 kept
+  ones fill the room to the wait's end (1.8 s after the reveal).
 
 **A node whose key the gateway holds already** (added by the agent: provisioned by cable, or
 moved from another gateway) joins under that key, at any time, without a window: a `JoinReq`

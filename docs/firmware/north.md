@@ -37,7 +37,9 @@ wants the speed.
   passed on as they come, and what waits for a node sent after its uplink. A packet whose sync
   word came before the 100 ms are up is received to its end: cut off, it was lost, and the node
   tried again 200 ms later (one click of 20 on a FIBER, 2026-11-20). While a pairing window
-  is open, 500 ms of listening for nodes that want to join instead.
+  is open, 500 ms of listening for nodes that want to join, and for the other nodes' uplinks
+  beside them ([`radio.md`](radio.md), "Pairing a node"): one heard between handshakes is passed
+  on at once; those kept during a handshake when it ends.
 - **One personality,** `TowerFsk` (D4); `SetPersonality` is there for the next.
 - **The watchdog** (8 s) resets it when its loop stops: longer than the longest turn, a pairing
   slice with a whole handshake (under 5 s).

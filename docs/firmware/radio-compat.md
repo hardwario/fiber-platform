@@ -29,6 +29,19 @@ when it changes. The list the tools use is `tower_watched` in the `justfile`.
 | `cli/src/gateway/topics.rs` | `agent/src/agent/radio/service.rs` | The topics of TOWER's gateway, as code |
 | `cli/src/gateway/payload.rs` | `agent/src/agent/radio/service.rs`, `values.rs` | The payloads of TOWER's gateway, as code |
 
+## Where the FIBER's gateway does otherwise, on purpose
+
+Not drift: a report that shows TOWER's side of these unchanged says nothing about them.
+
+- **Uplinks during a pairing window** (D30, T53): TOWER's gateway listens for requests only while
+  its window is open; the FIBER's goes on taking in the other nodes' uplinks, between handshakes
+  and during them ([`radio.md`](radio.md), "Pairing a node"). Nothing on air changes: the frames,
+  the acknowledgement and the handshake are TOWER's. An acknowledgement during a handshake leaves
+  the downlink flag off, and none goes from 1.0 s to 1.4 s after the reveal: that rests on
+  TOWER's node taking about 1.2 s for its shared secret (1185 ms, measured by its
+  `crypto_x25519_kat`; its `PEER_KEX_TIME`) and on its 3 tries of an uplink (`UPLINK_REPS`), so
+  a drift report that shows either changed means this is looked at again.
+
 ## What is not written here
 
 - **The four pinned crates** (`crates/net`, `crates/radio`, `crates/protocol`, `crates/hmi` in

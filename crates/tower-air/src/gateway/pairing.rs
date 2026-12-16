@@ -14,6 +14,14 @@
 //! `tower_net::handshake`'s; who may be answered is `tower_net::pairing`'s. Here: the window, the
 //! frames, the waits. Also the keyed join of a node whose key the gateway holds, answered inside
 //! [`Gateway::recv`].
+//!
+//! Unlike TOWER's gateway, which listens only for requests while its window is open, this one
+//! takes the other frames as [`Gateway::recv`] would (D30, T53): between handshakes an uplink
+//! ends the turn ([`WindowEvent::Uplink`]); during a handshake it is kept
+//! ([`Gateway::take_held`]). The gateway answers other nodes but in the short wait for the nonce
+//! and in a stretch of the wait for the confirmation around the time it comes: there an answer
+//! could cover the joining node's frame, which comes once, so a frame that would draw one is left
+//! for its node to send again.
 
 use tower_net::handshake::{
     CONFIRM_LEN, ENTROPY_LEN, Ephemeral, NONCE_LEN, NONCE_MSG_LEN, PUBLIC_LEN, REQ_LEN, RESP_LEN, REVEAL_LEN,
@@ -23,7 +31,7 @@ use tower_net::pairing::{handshake_fits, join_request_admissible, keyed_req_admi
 use tower_radio::frame_toa_ms;
 use zeroize::Zeroize;
 
-use super::{ACK_TURNAROUND_MS, Clock, Gateway, Watermark};
+use super::{ACK_TURNAROUND_MS, Clock, Gateway, Uplink, Watermark};
 use crate::frame::{self, AesBlock, FrameType, HDR_LEN, Header, MAX_FRAME, TAG_LEN, flags};
 use crate::radio::Radio;
 
@@ -40,6 +48,21 @@ pub const JOIN_STEP_WINDOW_MS: u64 = 300;
 pub const PEER_KEX_TIME_MS: u64 = 1_500;
 /// How long the gateway listens for a request at a time, between checks of the window.
 const PAIR_RX_SLICE_MS: u64 = 500;
+/// How long after its reveal the gateway still answers other nodes while it waits for the
+/// confirmation (D30, T53). The node sends its confirmation once (TOWER's `Net::join`), after its
+/// shared secret: 1185 ms on a Core Module, measured by TOWER, fixed work on a 16 MHz M0+; so the
+/// confirmation comes about 1.2 s after the reveal, and nothing else may be on air then. An
+/// answer begun just before this is over about 80 ms later (the longest frame, the turnaround,
+/// the acknowledgement). Found by a review (2026-12-16): an acknowledgement just before the
+/// confirmation lost the pairing.
+const ANSWER_UNTIL_MS: u64 = 1_000;
+/// When, after its reveal, the gateway answers other nodes again: the confirmation of a TOWER
+/// Core Module is over by then. The 400 ms without answers is shorter than a TOWER node's 3 tries
+/// of an uplink (at least 432 ms from the first to the third: 200 ms of waiting for the
+/// acknowledgement each, and up to 99 ms more), so one try of every uplink falls outside it, also
+/// when the confirmation never comes. Found by the second review (2026-12-16): without an end,
+/// all 3 tries could fall in the 900 ms before the wait's end.
+const ANSWER_AGAIN_MS: u64 = 1_400;
 /// TOWER's bound on sending one frame, kept in the handshake's length so that the two agree.
 const TX_TIMEOUT_MS: u64 = 120;
 /// The gateway's whole handshake, from an answered request to the end of its wait for the
@@ -63,6 +86,64 @@ pub struct PairedPeer {
     pub addr: u32,
     pub key: [u8; 16],
     pub sas: u32,
+}
+
+/// What one turn of [`Gateway::pair`] came to. Whatever it is, the uplinks kept during a
+/// handshake are taken after it ([`Gateway::take_held`]).
+#[must_use]
+pub enum WindowEvent {
+    /// A node paired: the window has done its work.
+    Paired(PairedPeer),
+    /// A known node's uplink, heard while no handshake ran: taken in as [`Gateway::recv`] takes
+    /// it, acknowledged when it asked. The window stays open; what waits for the node is sent
+    /// after it ([`Gateway::deliver_waiting`]).
+    Uplink(Uplink),
+    /// Neither, by the turn's end or the window's.
+    Nothing,
+}
+
+impl WindowEvent {
+    /// The node that paired, if one did.
+    pub fn paired(self) -> Option<PairedPeer> {
+        match self {
+            WindowEvent::Paired(peer) => Some(peer),
+            _ => None,
+        }
+    }
+}
+
+/// What a frame heard while a window is open becomes, when it is not the joining node's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Aside {
+    /// Between handshakes: taken in, and an uplink returned.
+    Return,
+    /// During a handshake: taken in, and an uplink kept. With `answer` false (the wait for the
+    /// nonce, and the stretch of the wait for the confirmation around its time), a frame that would draw an answer
+    /// (a confirmed uplink, a keyed join) is left, not taken in, so its node sends it again 200
+    /// ms or more later (a TOWER node tries an uplink 3 times); an unconfirmed one draws none and
+    /// is taken in.
+    Keep { answer: bool },
+}
+
+/// One frame heard while a window is open.
+enum Rx {
+    /// A frame a joining node sends (`JoinReq` without `KEYED`, `JoinNonce`, `JoinConfirm`) that
+    /// opens under the key asked for: its header, and its payload's length.
+    Join(Header, usize),
+    /// Another frame that was an uplink, taken in between handshakes ([`Aside::Return`]).
+    Uplink(Uplink),
+    /// Nothing: the deadline, a frame passed over or kept, or one left for the node to send again.
+    Nothing,
+}
+
+/// A frame of a joining node, opened under the framing key or the new link key, never a node's
+/// own; every other frame is the business of [`Gateway::take_in`].
+fn joining_node_frame(header: &Header) -> bool {
+    header.flags & flags::KEYED == 0
+        && matches!(
+            header.frame_type,
+            FrameType::JoinReq | FrameType::JoinNonce | FrameType::JoinConfirm
+        )
 }
 
 /// Why a node's request to join was not answered, for the agent to tell (TOWER logs it).
@@ -152,28 +233,37 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
     /// Listens for nodes that want to join, until `until_ms` or the window's end, whichever is
     /// first, and pairs the first one whose handshake ends with a right confirmation. A request
     /// answered before then runs its handshake to the end (at most [`HOST_HANDSHAKE_TIME_MS`],
-    /// never past the window). `None`: nobody paired in that time. TOWER's `Net::open_pairing`.
+    /// never past the window). Every other frame is taken in as [`Gateway::recv`] takes it: an
+    /// uplink heard between handshakes ends the turn, one heard during a handshake is kept, and a
+    /// handshake that fails with uplinks kept ends it too, so that they go on at once. TOWER's
+    /// `Net::open_pairing`, but for the other nodes (D30).
     pub async fn pair(
         &mut self,
         host: &mut PairingHost,
         entropy: &mut impl Entropy,
         until_ms: u64,
-    ) -> Option<PairedPeer> {
+    ) -> WindowEvent {
+        // Set only inside a handshake; a turn dropped half way must not leave it set.
+        self.handshaking = false;
         let deadline = until_ms.min(host.window_end_ms);
-        if !self.can_send() {
-            // Every answer takes a counter: nothing can be answered.
-            self.clock.sleep_until(deadline).await;
-            return None;
-        }
         let mut req = [0u8; REQ_LEN];
         while self.clock.now_ms() < deadline {
-            if !host.ready(entropy) {
-                self.clock.sleep_until(deadline).await;
-                return None;
+            if !self.can_send() || !host.ready(entropy) {
+                // Nobody can be answered (every answer takes a counter, a key pair needs random
+                // numbers): the window listens to the other nodes only, as outside it.
+                return self
+                    .recv(deadline)
+                    .await
+                    .map_or(WindowEvent::Nothing, WindowEvent::Uplink);
             }
             let listen_end = self.clock.now_ms().saturating_add(PAIR_RX_SLICE_MS).min(deadline);
-            let Some((hdr, len)) = self.rx_under(&JOIN_FRAME_KEY, listen_end, &mut req).await else {
-                continue;
+            let (hdr, len) = match self
+                .rx_under(&JOIN_FRAME_KEY, listen_end, &mut req, Aside::Return)
+                .await
+            {
+                Rx::Join(hdr, len) => (hdr, len),
+                Rx::Uplink(uplink) => return WindowEvent::Uplink(uplink),
+                Rx::Nothing => continue,
             };
             if hdr.frame_type != FrameType::JoinReq {
                 continue;
@@ -205,78 +295,111 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
                 continue;
             };
             host.eph.zeroize();
-            let mut e_node = [0u8; PUBLIC_LEN];
-            e_node.copy_from_slice(&req[1..REQ_LEN]);
-            let mut resp = [0u8; RESP_LEN];
-            resp[0] = VERSION;
-            resp[1..1 + PUBLIC_LEN].copy_from_slice(eph.public());
-            resp[1 + PUBLIC_LEN..].copy_from_slice(&eph.commitment(&e_node, node, self.addr));
-            if !self
-                .send_join(FrameType::JoinResp, node, &JOIN_FRAME_KEY, &resp)
-                .await
-            {
-                continue;
+            self.handshaking = true;
+            let paired = self.handshake(eph, node, &req).await;
+            self.handshaking = false;
+            if let Some(peer) = paired {
+                return WindowEvent::Paired(peer);
             }
+            if self.held[0].is_some() {
+                return WindowEvent::Nothing;
+            }
+        }
+        WindowEvent::Nothing
+    }
 
-            // The node's nonce, from that node, to us; another frame does not end the wait.
-            let nonce_end = self.clock.now_ms().saturating_add(JOIN_STEP_WINDOW_MS);
-            let mut n_node = None;
-            while self.clock.now_ms() < nonce_end {
-                let mut nbuf = [0u8; NONCE_MSG_LEN];
-                if let Some((h, n)) = self.rx_under(&JOIN_FRAME_KEY, nonce_end, &mut nbuf).await
-                    && h.frame_type == FrameType::JoinNonce
-                    && h.src == node
-                    && h.dest == self.addr
-                    && n == NONCE_MSG_LEN
-                    && nbuf[0] == VERSION
-                {
-                    n_node = Some(nbuf);
-                    break;
-                }
-            }
-            let Some(n_node) = n_node else {
-                continue; // lost: this key pair is spent, the window stays open
-            };
-            let mut nonce = [0u8; NONCE_LEN];
-            nonce.copy_from_slice(&n_node[1..]);
-            let Some(session) = eph.session(&e_node, &nonce, Role::Gateway, node, self.addr) else {
-                self.join_refusal = Some((node, JoinRefusal::LowOrderKey));
-                continue;
-            };
-            let mut reveal = [0u8; REVEAL_LEN];
-            reveal[0] = VERSION;
-            reveal[1..1 + NONCE_LEN].copy_from_slice(eph.nonce());
-            reveal[1 + NONCE_LEN..].copy_from_slice(session.tag(Role::Gateway));
-            drop(eph); // the secret is wiped before anything waits
-            if !self
-                .send_join(FrameType::JoinReveal, node, &JOIN_FRAME_KEY, &reveal)
-                .await
-            {
-                continue;
-            }
+    /// The handshake with `node`, from its request: the answer, the node's nonce, the reveal,
+    /// the node's confirmation. `None` when it does not end with a right confirmation: the key
+    /// pair is spent either way, and the window stays open.
+    async fn handshake(&mut self, eph: Ephemeral, node: u32, req: &[u8; REQ_LEN]) -> Option<PairedPeer> {
+        let mut e_node = [0u8; PUBLIC_LEN];
+        e_node.copy_from_slice(&req[1..REQ_LEN]);
+        let mut resp = [0u8; RESP_LEN];
+        resp[0] = VERSION;
+        resp[1..1 + PUBLIC_LEN].copy_from_slice(eph.public());
+        resp[1 + PUBLIC_LEN..].copy_from_slice(&eph.commitment(&e_node, node, self.addr));
+        if !self
+            .send_join(FrameType::JoinResp, node, &JOIN_FRAME_KEY, &resp)
+            .await
+        {
+            return None;
+        }
 
-            // The confirmation, under the new key, after the node's own shared secret: the whole
-            // wait, as another frame or one that does not open must not end it.
-            let confirm_end = self
-                .clock
-                .now_ms()
-                .saturating_add(JOIN_STEP_WINDOW_MS + PEER_KEX_TIME_MS);
-            while self.clock.now_ms() < confirm_end {
-                let mut cbuf = [0u8; CONFIRM_LEN];
-                if let Some((h, n)) = self.rx_under(session.link_key(), confirm_end, &mut cbuf).await
-                    && h.frame_type == FrameType::JoinConfirm
-                    && h.src == node
-                    && h.dest == self.addr
-                    && n == CONFIRM_LEN
-                    && cbuf[0] == VERSION
-                    && session.verify(Role::Node, &cbuf[1..])
-                {
-                    return Some(PairedPeer {
-                        addr: node,
-                        key: *session.link_key(),
-                        sas: session.sas(),
-                    });
-                }
+        // The node's nonce, from that node, to us; another frame does not end the wait.
+        let nonce_end = self.clock.now_ms().saturating_add(JOIN_STEP_WINDOW_MS);
+        let mut n_node = None;
+        while self.clock.now_ms() < nonce_end {
+            let mut nbuf = [0u8; NONCE_MSG_LEN];
+            if let Rx::Join(h, n) = self
+                .rx_under(
+                    &JOIN_FRAME_KEY,
+                    nonce_end,
+                    &mut nbuf,
+                    Aside::Keep { answer: false },
+                )
+                .await
+                && h.frame_type == FrameType::JoinNonce
+                && h.src == node
+                && h.dest == self.addr
+                && n == NONCE_MSG_LEN
+                && nbuf[0] == VERSION
+            {
+                n_node = Some(nbuf);
+                break;
+            }
+        }
+        // Lost: this key pair is spent, the window stays open.
+        let n_node = n_node?;
+        let mut nonce = [0u8; NONCE_LEN];
+        nonce.copy_from_slice(&n_node[1..]);
+        let Some(session) = eph.session(&e_node, &nonce, Role::Gateway, node, self.addr) else {
+            self.join_refusal = Some((node, JoinRefusal::LowOrderKey));
+            return None;
+        };
+        let mut reveal = [0u8; REVEAL_LEN];
+        reveal[0] = VERSION;
+        reveal[1..1 + NONCE_LEN].copy_from_slice(eph.nonce());
+        reveal[1 + NONCE_LEN..].copy_from_slice(session.tag(Role::Gateway));
+        drop(eph); // the secret is wiped before anything waits
+        if !self
+            .send_join(FrameType::JoinReveal, node, &JOIN_FRAME_KEY, &reveal)
+            .await
+        {
+            return None;
+        }
+
+        // The confirmation, under the new key, after the node's own shared secret: the whole
+        // wait, as another frame or one that does not open must not end it. Other nodes are
+        // answered but for the stretch around the time a TOWER node's confirmation comes.
+        let revealed = self.clock.now_ms();
+        let answer_until = revealed.saturating_add(ANSWER_UNTIL_MS);
+        let answer_again = revealed.saturating_add(ANSWER_AGAIN_MS);
+        let confirm_end = revealed.saturating_add(JOIN_STEP_WINDOW_MS + PEER_KEX_TIME_MS);
+        while self.clock.now_ms() < confirm_end {
+            let now = self.clock.now_ms();
+            let (until, answer) = if now < answer_until {
+                (answer_until, true)
+            } else if now < answer_again {
+                (answer_again.min(confirm_end), false)
+            } else {
+                (confirm_end, true)
+            };
+            let mut cbuf = [0u8; CONFIRM_LEN];
+            if let Rx::Join(h, n) = self
+                .rx_under(session.link_key(), until, &mut cbuf, Aside::Keep { answer })
+                .await
+                && h.frame_type == FrameType::JoinConfirm
+                && h.src == node
+                && h.dest == self.addr
+                && n == CONFIRM_LEN
+                && cbuf[0] == VERSION
+                && session.verify(Role::Node, &cbuf[1..])
+            {
+                return Some(PairedPeer {
+                    addr: node,
+                    key: *session.link_key(),
+                    sas: session.sas(),
+                });
             }
         }
         None
@@ -370,15 +493,56 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
         self.radio.send(&out[..n]).await.is_ok()
     }
 
-    /// One frame received before `until_ms` that opens under `key`: its header, and its payload's
-    /// length in `out`.
-    async fn rx_under(&mut self, key: &[u8; 16], until_ms: u64, out: &mut [u8]) -> Option<(Header, usize)> {
+    /// One frame received before `until_ms`. A joining node's frame that opens under `key`: its
+    /// header, and its payload's length in `out`. Any other frame as `aside` says, taken in as
+    /// [`Gateway::recv`] takes it; with [`HELD_UPLINKS`](super::HELD_UPLINKS) kept already, a
+    /// data frame to the gateway is left (a confirmed one comes again; TOWER's nodes send no
+    /// other).
+    async fn rx_under(&mut self, key: &[u8; 16], until_ms: u64, out: &mut [u8], aside: Aside) -> Rx {
         let mut buf = [0u8; MAX_FRAME];
-        let rx = self.radio.receive(&mut buf, until_ms).await.ok()??;
-        let frame = buf.get_mut(..rx.len)?;
-        let (hdr, range) = frame::open_frame(&mut self.ccm, key, frame).ok()?;
-        let payload = frame.get(range)?;
-        out.get_mut(..payload.len())?.copy_from_slice(payload);
-        Some((hdr, payload.len()))
+        let Ok(Some(rx)) = self.radio.receive(&mut buf, until_ms).await else {
+            return Rx::Nothing;
+        };
+        let Some(frame) = buf.get_mut(..rx.len) else {
+            return Rx::Nothing;
+        };
+        let peek = Header::parse(frame).ok().map(|(h, _)| h);
+        if peek.as_ref().is_some_and(joining_node_frame) {
+            let Ok((hdr, range)) = frame::open_frame(&mut self.ccm, key, frame) else {
+                return Rx::Nothing;
+            };
+            let Some(payload) = frame.get(range) else {
+                return Rx::Nothing;
+            };
+            let Some(dest) = out.get_mut(..payload.len()) else {
+                return Rx::Nothing;
+            };
+            dest.copy_from_slice(payload);
+            return Rx::Join(hdr, payload.len());
+        }
+        if let Aside::Keep { answer } = aside {
+            let addr = self.addr;
+            let data = peek
+                .as_ref()
+                .is_some_and(|h| h.frame_type == FrameType::Data && h.dest == addr);
+            // What `take_in` would send: an acknowledgement, or the answer to a keyed join.
+            let draws_answer = peek.as_ref().is_some_and(|h| {
+                (h.frame_type == FrameType::Data && h.dest == addr && h.flags & flags::CONFIRMED != 0)
+                    || (h.frame_type == FrameType::JoinReq && h.flags & flags::KEYED != 0 && h.dest == 0)
+            });
+            if (!answer && draws_answer) || (data && self.held_full()) {
+                return Rx::Nothing;
+            }
+        }
+        let heard = self.take_in(&mut buf, rx.len, rx.rssi).await;
+        match (self.tally(heard), aside) {
+            (Some(uplink), Aside::Keep { .. }) => {
+                // Room was checked above, and `take_in` gives at most one uplink.
+                let _ = self.hold(uplink);
+                Rx::Nothing
+            }
+            (Some(uplink), Aside::Return) => Rx::Uplink(uplink),
+            (None, _) => Rx::Nothing,
+        }
     }
 }

@@ -1,7 +1,7 @@
 //! Pairing a node (`fiber_tower_air::gateway::pairing`, T47) against a joining node made up from
 //! the same `tower-net` kernels a TOWER node runs (`tower_net::handshake`), on the made-up air of
 //! `common`: the whole handshake, a wrong confirmation, a lost nonce, who may join, the window,
-//! and the keyed join.
+//! the keyed join, and the other nodes' uplinks while a window is open (D30, T53).
 
 // Tests may unwrap (`clippy.toml`), but clippy sees that only inside `#[test]` functions, and this
 // file has helpers too.
@@ -13,10 +13,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use fiber_tower_air::frame::{FrameType, SoftAes, flags};
+use fiber_tower_air::frame::{FrameType, Header, SoftAes, flags};
 use fiber_tower_air::gateway::{
-    Entropy, Gateway, HOST_HANDSHAKE_TIME_MS, JOIN_FRAME_KEY, JoinRefusal, PAIRING_WINDOW_MS,
+    Entropy, Gateway, HELD_UPLINKS, HOST_HANDSHAKE_TIME_MS, JOIN_FRAME_KEY, JoinRefusal, PAIRING_WINDOW_MS,
+    SendResult, WindowEvent,
 };
+use tower_net::ack::ack_flags;
 use tower_net::handshake::{COMMIT_LEN, Ephemeral, NONCE_LEN, PUBLIC_LEN, Role, VERSION, commitment_matches};
 
 /// A node that is not paired yet: it chose this address.
@@ -183,6 +185,60 @@ fn join(world: &Shared, joiner: Joiner) -> Rc<RefCell<Joiner>> {
     joiner
 }
 
+/// The joiner answers what the gateway sends it, as [`join`]; beside it the known node
+/// acknowledges every data frame sent to it, 35 ms later.
+fn join_beside_node(world: &Shared, joiner: Joiner) -> Rc<RefCell<Joiner>> {
+    let joiner = Rc::new(RefCell::new(joiner));
+    let j = joiner.clone();
+    let mut counter = 1000;
+    world.borrow_mut().responder = Some(Box::new(move |now, sent| {
+        let (h, _) = Header::parse(sent).unwrap();
+        if h.dest != NODE {
+            return j.borrow_mut().respond(now, sent);
+        }
+        if h.frame_type != FrameType::Data {
+            return vec![];
+        }
+        counter += 1;
+        let mut payload = [0u8; 6];
+        payload[..4].copy_from_slice(&h.counter.to_le_bytes());
+        vec![(
+            now + 35,
+            frame(&KEY, FrameType::Ack, NODE, GATEWAY, counter, 0, &payload),
+        )]
+    }));
+    joiner
+}
+
+/// The known node's confirmed uplink, as it sends it.
+fn uplink(counter: u32, payload: &[u8]) -> Vec<u8> {
+    frame(
+        &KEY,
+        FrameType::Data,
+        NODE,
+        GATEWAY,
+        counter,
+        flags::CONFIRMED,
+        payload,
+    )
+}
+
+/// The acknowledgements the gateway sent to the known node: (when, the counter each answers, its
+/// flags).
+fn acks_to_node(world: &Shared) -> Vec<(u64, u32, u8)> {
+    world
+        .borrow()
+        .sent
+        .iter()
+        .filter(|(_, f)| Header::parse(f).unwrap().0.dest == NODE)
+        .filter_map(|(at, f)| {
+            let (h, p) = open(&KEY, f);
+            (h.frame_type == FrameType::Ack)
+                .then(|| (*at, u32::from_le_bytes([p[0], p[1], p[2], p[3]]), p[5]))
+        })
+        .collect()
+}
+
 /// The types and destinations of what the gateway sent, and when.
 fn sent_types(world: &Shared) -> Vec<(u64, FrameType)> {
     world
@@ -208,7 +264,9 @@ fn a_node_pairs() {
     let request = joiner.borrow_mut().request();
     world.borrow_mut().arrive(1_000, request);
 
-    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000)).expect("paired");
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired");
     let (key, sas) = joiner.borrow().outcome.borrow().unwrap();
     assert_eq!(peer.addr, JOINER, "the node's own address");
     assert_eq!(peer.key, key, "both ends hold the same link key");
@@ -247,7 +305,11 @@ fn a_wrong_confirmation_pairs_nobody() {
     let joiner = join(&world, wrong);
     let request = joiner.borrow_mut().request();
     world.borrow_mut().arrive(1_000, request);
-    assert!(block_on(gw.pair(&mut host, &mut entropy, 10_000)).is_none());
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 10_000))
+            .paired()
+            .is_none()
+    );
     // The gateway waited its whole wait for a right one, and listened on to the deadline.
     assert_eq!(world.borrow().now, 10_000);
 }
@@ -262,14 +324,20 @@ fn a_lost_nonce_spends_the_key_pair() {
     let joiner = join(&world, lossy);
     let first = joiner.borrow_mut().request();
     world.borrow_mut().arrive(1_000, first);
-    assert!(block_on(gw.pair(&mut host, &mut entropy, 3_000)).is_none());
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 3_000))
+            .paired()
+            .is_none()
+    );
     let first_public = joiner.borrow().gw_public.unwrap();
     // The node tries again and its nonce arrives this time: answered with a new key pair, and
     // paired.
     joiner.borrow_mut().lose_nonce = false;
     let again = joiner.borrow_mut().request();
     world.borrow_mut().arrive(4_000, again);
-    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000)).expect("paired");
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired");
     assert_ne!(
         joiner.borrow().gw_public.unwrap(),
         first_public,
@@ -292,12 +360,20 @@ fn only_new_nodes_join() {
     ] {
         let request = Joiner::new(addr, 3).request();
         world.borrow_mut().arrive(at, request);
-        assert!(block_on(gw.pair(&mut host, &mut entropy, at + 500)).is_none());
+        assert!(
+            block_on(gw.pair(&mut host, &mut entropy, at + 500))
+                .paired()
+                .is_none()
+        );
         assert_eq!(gw.take_join_refusal(), Some((addr, refusal)));
     }
     let old = frame(&JOIN_FRAME_KEY, FrameType::JoinReq, JOINER, 0, 1, 0, &[2; 33]);
     world.borrow_mut().arrive(4_000, old);
-    assert!(block_on(gw.pair(&mut host, &mut entropy, 4_500)).is_none());
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 4_500))
+            .paired()
+            .is_none()
+    );
     assert_eq!(gw.take_join_refusal(), Some((JOINER, JoinRefusal::NotV3)));
     assert!(world.borrow().sent.is_empty(), "nothing answered");
 
@@ -307,7 +383,9 @@ fn only_new_nodes_join() {
     let joiner = join(&world, Joiner::new(NODE, 9));
     let request = joiner.borrow_mut().request();
     world.borrow_mut().arrive(5_000, request);
-    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000)).expect("paired again");
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired again");
     assert!(gw.add_peer(peer.addr, &peer.key, 0));
     assert_ne!(peer.key, KEY);
     let old_key = frame(
@@ -344,7 +422,11 @@ fn the_window() {
     let request = Joiner::new(JOINER, 5).request();
     world.borrow_mut().arrive(late, request);
     // Past the window's end the deadline is the window's.
-    assert!(block_on(gw.pair(&mut host, &mut entropy, 60_000)).is_none());
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 60_000))
+            .paired()
+            .is_none()
+    );
     assert_eq!(gw.take_join_refusal(), Some((JOINER, JoinRefusal::WindowClosing)));
     assert_eq!(world.borrow().now, 10_000);
     assert!(world.borrow().sent.is_empty());
@@ -371,25 +453,39 @@ fn nothing_answered_before_the_floor() {
     let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
     let request = Joiner::new(JOINER, 5).request();
     world.borrow_mut().arrive(100, request);
-    assert!(block_on(gw.pair(&mut host, &mut entropy, 5_000)).is_none());
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 5_000))
+            .paired()
+            .is_none()
+    );
     assert!(world.borrow().sent.is_empty());
     assert_eq!(world.borrow().now, 5_000);
+    // A known node's uplink is still taken in, as outside a window, with no acknowledgement.
+    assert!(gw.add_peer(NODE, &KEY, 0));
+    world.borrow_mut().arrive(6_000, uplink(1, b"click"));
+    let WindowEvent::Uplink(up) = block_on(gw.pair(&mut host, &mut entropy, 10_000)) else {
+        panic!("an uplink");
+    };
+    assert_eq!(up.counter, 1);
+    assert!(world.borrow().sent.is_empty());
+}
+
+/// The known node's keyed join, as it sends it: the address it asks for, under its key.
+fn keyed(counter: u32, addr: u32) -> Vec<u8> {
+    frame(
+        &KEY,
+        FrameType::JoinReq,
+        NODE,
+        0,
+        counter,
+        flags::KEYED,
+        &addr.to_le_bytes(),
+    )
 }
 
 #[test]
 fn a_keyed_join() {
     let (mut gw, world, _) = gateway();
-    let keyed = |counter: u32, addr: u32| {
-        frame(
-            &KEY,
-            FrameType::JoinReq,
-            NODE,
-            0,
-            counter,
-            flags::KEYED,
-            &addr.to_le_bytes(),
-        )
-    };
     // Switched off until the agent says.
     world.borrow_mut().arrive(0, keyed(5, NODE));
     assert!(block_on(gw.recv(1_000)).is_none());
@@ -446,4 +542,262 @@ fn a_keyed_join() {
     assert!(block_on(gw.recv(9_000)).is_none());
     assert_eq!(gw.take_join_refusal(), Some((OTHER, JoinRefusal::KeyedUnknown)));
     assert_eq!(world.borrow().sent.len(), 1);
+}
+
+#[test]
+fn an_uplink_between_handshakes_goes_on_at_once() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    assert!(gw.set_waiting(NODE, b"set"));
+    world.borrow_mut().arrive(1_000, uplink(1, b"click"));
+
+    // Taken in and acknowledged 20 ms later, saying that something waits; the turn ends there.
+    let WindowEvent::Uplink(up) = block_on(gw.pair(&mut host, &mut entropy, 20_000)) else {
+        panic!("an uplink");
+    };
+    assert_eq!((up.src, up.counter, up.data()), (NODE, 1, &b"click"[..]));
+    assert_eq!(world.borrow().now, 1_020);
+    assert_eq!(acks_to_node(&world), vec![(1_020, 1, ack_flags::PENDING)]);
+    assert_eq!(gw.frames().taken_in, 1);
+    assert!(gw.take_held().is_none(), "nothing kept between handshakes");
+    // What waits for the node goes after it, as outside a window.
+    assert_eq!(block_on(gw.deliver_waiting(NODE)), Some(SendResult::Delivered));
+    assert!(!gw.has_waiting(NODE));
+
+    // The window is still open: a node pairs in it.
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(3_000, request);
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired");
+    assert_eq!(peer.key, joiner.borrow().outcome.borrow().unwrap().0);
+}
+
+#[test]
+fn an_uplink_during_a_handshake_is_kept() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    assert!(gw.set_waiting(NODE, b"set"));
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // The reveal goes at 1 070, the confirmation comes at 2 270; between them the node reports.
+    world.borrow_mut().arrive(1_500, uplink(1, b"click"));
+
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired all the same");
+    assert_eq!(peer.key, joiner.borrow().outcome.borrow().unwrap().0);
+    assert_eq!(world.borrow().now, 2_270, "the handshake took no longer");
+    // Acknowledged 20 ms after it, without the flag: nothing can be sent to it now.
+    assert_eq!(acks_to_node(&world), vec![(1_520, 1, 0)]);
+    // Kept, and taken after the handshake, once.
+    let held = gw.take_held().expect("kept");
+    assert_eq!((held.src, held.counter, held.data()), (NODE, 1, &b"click"[..]));
+    assert!(gw.take_held().is_none());
+    assert_eq!(gw.frames().taken_in, 1);
+    // What waits stays for the node's next uplink, whose acknowledgement says so again.
+    assert!(gw.has_waiting(NODE));
+    world.borrow_mut().arrive(5_000, uplink(2, b"click"));
+    assert_eq!(block_on(gw.recv(6_000)).expect("taken in").counter, 2);
+    assert_eq!(acks_to_node(&world).last(), Some(&(5_020, 2, ack_flags::PENDING)));
+}
+
+#[test]
+fn nothing_else_while_the_nonce_is_awaited() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // The answer goes at 1 020 and the nonce comes at 1 050. An uplink between them is left: an
+    // acknowledgement could cover the nonce. The node's next try, in the wait for the
+    // confirmation, is taken in.
+    world.borrow_mut().arrive(1_040, uplink(1, b"click"));
+    world.borrow_mut().arrive(1_300, uplink(1, b"click"));
+
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired");
+    assert_eq!(peer.key, joiner.borrow().outcome.borrow().unwrap().0);
+    assert_eq!(acks_to_node(&world), vec![(1_320, 1, 0)]);
+    assert_eq!(gw.take_held().expect("kept").counter, 1);
+    let frames = gw.frames();
+    assert_eq!(
+        (frames.taken_in, frames.repeated),
+        (1, 0),
+        "the first try not counted"
+    );
+}
+
+#[test]
+fn a_fifth_uplink_in_a_handshake_is_left() {
+    assert_eq!(HELD_UPLINKS, 4);
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // All five early in the wait for the confirmation (the reveal goes at 1 070), so only the
+    // room leaves the fifth.
+    for counter in 1..=5 {
+        world
+            .borrow_mut()
+            .arrive(1_100 + 150 * u64::from(counter), uplink(counter, b"click"));
+    }
+
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 20_000))
+            .paired()
+            .is_some()
+    );
+    // Four acknowledged and kept, in their order; the fifth not acknowledged.
+    assert_eq!(
+        acks_to_node(&world),
+        vec![(1_270, 1, 0), (1_420, 2, 0), (1_570, 3, 0), (1_720, 4, 0)]
+    );
+    let kept: Vec<u32> = std::iter::from_fn(|| gw.take_held()).map(|u| u.counter).collect();
+    assert_eq!(kept, vec![1, 2, 3, 4]);
+    // Its next try is taken in as any other.
+    world.borrow_mut().arrive(2_500, uplink(5, b"click"));
+    assert_eq!(block_on(gw.recv(3_000)).expect("taken in").counter, 5);
+    assert_eq!(acks_to_node(&world).last(), Some(&(2_520, 5, 0)));
+}
+
+#[test]
+fn a_failed_handshake_passes_its_uplinks_on_at_once() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let mut wrong = Joiner::new(JOINER, 7);
+    wrong.bad_tag = true;
+    let joiner = join_beside_node(&world, wrong);
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    world.borrow_mut().arrive(1_500, uplink(1, b"click"));
+    // The confirmation is wrong: the gateway waits its whole wait (to 2 870) and then ends the
+    // turn, for the uplink kept, instead of listening on to the deadline.
+    assert!(matches!(
+        block_on(gw.pair(&mut host, &mut entropy, 10_000)),
+        WindowEvent::Nothing
+    ));
+    assert_eq!(world.borrow().now, 2_870);
+    assert_eq!(gw.take_held().expect("kept").counter, 1);
+}
+
+#[test]
+fn an_uplink_near_the_confirmation_is_left() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // The confirmation comes at 2 270, once. An acknowledgement of this uplink would go at
+    // 2 280, when the gateway would have missed it; so it is left, and the node tries again.
+    world.borrow_mut().arrive(2_260, uplink(1, b"click"));
+
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired all the same");
+    assert_eq!(peer.key, joiner.borrow().outcome.borrow().unwrap().0);
+    assert_eq!(world.borrow().now, 2_270);
+    assert!(acks_to_node(&world).is_empty());
+    assert!(gw.take_held().is_none());
+    assert_eq!(gw.frames().taken_in, 0);
+    // Its next try is taken in as any other.
+    world.borrow_mut().arrive(2_500, uplink(1, b"click"));
+    assert_eq!(block_on(gw.recv(3_000)).expect("taken in").counter, 1);
+    assert_eq!(acks_to_node(&world), vec![(2_520, 1, 0)]);
+}
+
+#[test]
+fn an_unconfirmed_uplink_in_a_handshake_is_kept() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // It draws no answer, so nothing it does can cover the joining node's frames: kept in the
+    // wait for the nonce and near the confirmation alike, and never acknowledged. Its node does
+    // not send it again.
+    let unconfirmed = |counter: u32| frame(&KEY, FrameType::Data, NODE, GATEWAY, counter, 0, b"tick");
+    world.borrow_mut().arrive(1_040, unconfirmed(1));
+    world.borrow_mut().arrive(2_260, unconfirmed(2));
+
+    assert!(
+        block_on(gw.pair(&mut host, &mut entropy, 20_000))
+            .paired()
+            .is_some()
+    );
+    assert!(acks_to_node(&world).is_empty());
+    let kept: Vec<u32> = std::iter::from_fn(|| gw.take_held()).map(|u| u.counter).collect();
+    assert_eq!(kept, vec![1, 2]);
+}
+
+#[test]
+fn a_keyed_join_in_a_handshake() {
+    let (mut gw, world, _) = gateway();
+    gw.set_keyed_join(true);
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let joiner = join_beside_node(&world, Joiner::new(JOINER, 7));
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // Early in the wait for the confirmation it is answered; near the confirmation it is left,
+    // as its answer could cover it.
+    world.borrow_mut().arrive(1_500, keyed(6, NODE));
+    world.borrow_mut().arrive(2_200, keyed(7, NODE));
+
+    let peer = block_on(gw.pair(&mut host, &mut entropy, 20_000))
+        .paired()
+        .expect("paired all the same");
+    assert_eq!(peer.key, joiner.borrow().outcome.borrow().unwrap().0);
+    assert_eq!(gw.take_keyed_join(), Some(NODE));
+    assert_eq!(gw.take_keyed_join(), None);
+    let answers: Vec<u64> = world
+        .borrow()
+        .sent
+        .iter()
+        .filter(|(_, f)| Header::parse(f).unwrap().0.dest == NODE)
+        .map(|(at, _)| *at)
+        .collect();
+    assert_eq!(answers, vec![1_520]);
+    assert_eq!(gw.peer_last_seen(NODE), Some(6));
+}
+
+#[test]
+fn answers_go_again_when_the_confirmation_is_overdue() {
+    let (mut gw, world, _) = gateway();
+    let mut entropy = dice();
+    let mut host = gw.open_window(&mut entropy, PAIRING_WINDOW_MS).unwrap();
+    let mut wrong = Joiner::new(JOINER, 7);
+    wrong.bad_tag = true;
+    let joiner = join_beside_node(&world, wrong);
+    let request = joiner.borrow_mut().request();
+    world.borrow_mut().arrive(1_000, request);
+    // The reveal goes at 1 070 and the confirmation, a wrong one, comes at 2 270, so the gateway
+    // waits on to 2 870. It answers up to 1 s after the reveal and again from 1.4 s: an uplink
+    // just before 2 070 is acknowledged; one just after is left, and so is its next try, but its
+    // third (a TOWER node's tries are at least 432 ms apart from the first to the third) gets in.
+    world.borrow_mut().arrive(2_060, uplink(1, b"click"));
+    world.borrow_mut().arrive(2_100, uplink(2, b"click"));
+    world.borrow_mut().arrive(2_330, uplink(2, b"click"));
+    world.borrow_mut().arrive(2_560, uplink(2, b"click"));
+
+    assert!(matches!(
+        block_on(gw.pair(&mut host, &mut entropy, 10_000)),
+        WindowEvent::Nothing
+    ));
+    assert_eq!(acks_to_node(&world), vec![(2_080, 1, 0), (2_580, 2, 0)]);
+    let kept: Vec<u32> = std::iter::from_fn(|| gw.take_held()).map(|u| u.counter).collect();
+    assert_eq!(kept, vec![1, 2]);
+    let frames = gw.frames();
+    assert_eq!((frames.taken_in, frames.repeated), (2, 0));
 }

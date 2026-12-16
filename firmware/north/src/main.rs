@@ -38,7 +38,10 @@ use fiber_protocol::north::{
 };
 use fiber_protocol::{FrameDecoder, MAX_WIRE, crc};
 use fiber_tower_air::frame::SoftAes;
-use fiber_tower_air::gateway::{Clock, Entropy, Gateway, JoinRefusal, PairingHost, SendResult, Watermark};
+use fiber_tower_air::gateway::{
+    Clock, Entropy, Gateway, JoinRefusal, PairingHost, SendResult, Uplink as AirUplink, Watermark,
+    WindowEvent,
+};
 
 use crate::radio::AirRadio;
 use crate::watermark::FlashWatermark;
@@ -68,7 +71,8 @@ const fn digits(text: &str) -> u8 {
 
 /// How long the radio listens before the agent's messages are looked at again.
 const SLICE_MS: u64 = 100;
-/// The same while a pairing window is open: a handshake answered in it runs on to its end.
+/// The same while a pairing window is open: a handshake answered in it runs on to its end. The
+/// other nodes' uplinks are taken in meanwhile (D30): one between handshakes ends the slice.
 const PAIR_SLICE_MS: u64 = 500;
 /// A `Status` this often.
 const STATUS_EVERY: Duration = Duration::from_secs(10);
@@ -417,38 +421,37 @@ impl North {
         };
         let now = Instant::now().as_millis();
         if let Some(host) = window {
-            if let Some(peer) = gw.pair(host, rng, now + PAIR_SLICE_MS).await {
-                // Added from counter 0 at once: its first confirmed uplinks come within seconds.
+            let event = gw.pair(host, rng, now + PAIR_SLICE_MS).await;
+            if let WindowEvent::Paired(peer) = &event {
+                // Added from counter 0 at once, before anything goes to the agent: its first
+                // confirmed uplinks come within seconds.
                 let _ = gw.add_peer(peer.addr, &peer.key, 0);
-                let paired = Paired {
-                    node: peer.addr,
-                    key: peer.key,
-                    sas: peer.sas,
-                };
-                sender.send(&Message::Paired(paired)).await;
-                *window = None;
-            } else if Instant::now().as_millis() >= host.window_end_ms() {
-                sender.send(&Message::PairingClosed).await;
-                *window = None;
+            }
+            // Kept during a handshake, so heard before whatever ended the turn: passed on first.
+            // Their nodes were told nothing waits, so nothing is sent after them.
+            while let Some(up) = gw.take_held() {
+                sender.send(&Message::Uplink(uplink(&up))).await;
+            }
+            match event {
+                WindowEvent::Paired(peer) => {
+                    let paired = Paired {
+                        node: peer.addr,
+                        key: peer.key,
+                        sas: peer.sas,
+                    };
+                    sender.send(&Message::Paired(paired)).await;
+                    *window = None;
+                }
+                WindowEvent::Uplink(up) => pass_on(sender, gw, &up).await,
+                WindowEvent::Nothing => {
+                    if Instant::now().as_millis() >= host.window_end_ms() {
+                        sender.send(&Message::PairingClosed).await;
+                        *window = None;
+                    }
+                }
             }
         } else if let Some(up) = gw.recv(now + SLICE_MS).await {
-            // Passed on before the next frame is taken in.
-            let uplink = Uplink {
-                node: up.src,
-                counter: up.counter,
-                rssi: up.rssi,
-                confirmed: up.confirmed,
-                data: Bytes::new(up.data()).unwrap_or_default(),
-            };
-            sender.send(&Message::Uplink(uplink)).await;
-            if let Some(result) = gw.deliver_waiting(up.src).await {
-                let delivery = Delivery {
-                    node: up.src,
-                    result: sent(result),
-                    ack_rssi: gw.last_ack().map(|a| a.rssi),
-                };
-                sender.send(&Message::Delivery(delivery)).await;
-            }
+            pass_on(sender, gw, &up).await;
         }
         if let Some(node) = gw.take_keyed_join() {
             sender.send(&Message::KeyedJoin(KeyedJoin { node })).await;
@@ -463,6 +466,31 @@ impl North {
             };
             self.sender.send(&Message::JoinRefused(refused)).await;
         }
+    }
+}
+
+/// A node's uplink for the agent.
+fn uplink(up: &AirUplink) -> Uplink {
+    Uplink {
+        node: up.src,
+        counter: up.counter,
+        rssi: up.rssi,
+        confirmed: up.confirmed,
+        data: Bytes::new(up.data()).unwrap_or_default(),
+    }
+}
+
+/// A node's uplink, passed on before the next frame is taken in; then what waits for the node,
+/// while it listens, and how that went.
+async fn pass_on(sender: &mut Sender, gw: &mut Gw, up: &AirUplink) {
+    sender.send(&Message::Uplink(uplink(up))).await;
+    if let Some(result) = gw.deliver_waiting(up.src).await {
+        let delivery = Delivery {
+            node: up.src,
+            result: sent(result),
+            ack_rssi: gw.last_ack().map(|a| a.rssi),
+        };
+        sender.send(&Message::Delivery(delivery)).await;
     }
 }
 

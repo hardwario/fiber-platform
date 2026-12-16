@@ -11,12 +11,14 @@
 //!
 //! One transfer at a time, as in TOWER: the north bridge's firmware owns one [`Gateway`] in one
 //! loop. Pairing a node is [`Gateway::open_window`] and [`Gateway::pair`] (T47), its keyed join
-//! part of [`Gateway::recv`]; frequency hopping and bulk transfer are not here.
+//! part of [`Gateway::recv`]; frequency hopping and bulk transfer are not here. Unlike TOWER's,
+//! this gateway goes on taking in the other nodes' uplinks while a window is open (D30, T53).
 
 mod pairing;
 
 pub use pairing::{
     Entropy, HOST_HANDSHAKE_TIME_MS, JOIN_FRAME_KEY, JoinRefusal, PAIRING_WINDOW_MS, PairedPeer, PairingHost,
+    WindowEvent,
 };
 
 pub use tower_net::ack::AckMeta;
@@ -46,6 +48,10 @@ pub const DOWNLINK_REPS: u8 = 2;
 pub const MAX_BACKOFF_MS: u32 = 100;
 /// The nodes a gateway knows at once (TOWER's `MAX_PEERS`: a star of up to 16).
 pub const MAX_PEERS: usize = 16;
+/// The uplinks taken in during one pairing handshake and kept until it ends
+/// ([`Gateway::take_held`]). A handshake waits up to 1.8 s for the joining node's confirmation,
+/// in which a few nodes may report; one more is not acknowledged, and its node sends it again.
+pub const HELD_UPLINKS: usize = 4;
 
 /// The time, and waiting for a moment: the north bridge's timer in the firmware, a made-up clock
 /// in the tests. A receive with a deadline is a race of the radio and [`Clock::sleep_until`].
@@ -205,6 +211,11 @@ pub struct Gateway<R: Radio, C: Clock, A: AesBlock, W: Watermark> {
     join_refusal: Option<(u32, JoinRefusal)>,
     /// The frames heard since start, by what became of them (the link's `Status`).
     frames: Frames,
+    /// A pairing handshake runs: an acknowledgement does not say that something waits (nothing can
+    /// be sent to the node until the handshake ends, and by then it no longer listens).
+    handshaking: bool,
+    /// The uplinks taken in during a handshake, oldest first, until the loop takes them.
+    held: [Option<Uplink>; HELD_UPLINKS],
 }
 
 impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
@@ -238,6 +249,8 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
             keyed_joined: None,
             join_refusal: None,
             frames: Frames::default(),
+            handshaking: false,
+            held: [None; HELD_UPLINKS],
         }
     }
 
@@ -384,17 +397,59 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
     /// again, at most [`MAX_REPS`] - 1 times) or a replay. `None` at `until_ms`, or when the radio
     /// fails. TOWER's `Net::recv`, which takes one frame a call, in a loop.
     pub async fn recv(&mut self, until_ms: u64) -> Option<Uplink> {
+        // Outside a window no handshake runs, also when a `pair` turn was dropped half way.
+        self.handshaking = false;
         loop {
             match self.recv_frame(until_ms).await {
-                Heard::Uplink(uplink) => {
-                    self.frames.taken_in = self.frames.taken_in.wrapping_add(1);
-                    return Some(uplink);
-                }
-                Heard::PassedOver(why) => self.frames.count(why),
-                Heard::Answered => {}
                 Heard::Nothing => return None,
+                heard => {
+                    if let Some(uplink) = self.tally(heard) {
+                        return Some(uplink);
+                    }
+                }
             }
         }
+    }
+
+    /// An uplink taken in during a pairing handshake ([`Gateway::pair`]), oldest first, until
+    /// none is left; taken after every turn of `pair`, as the next handshake keeps only what
+    /// fits beside them. It is passed on as any other, but nothing is sent to its node after it:
+    /// the node was told nothing waits, and did not listen.
+    pub fn take_held(&mut self) -> Option<Uplink> {
+        let first = self.held[0].take()?;
+        self.held.rotate_left(1);
+        Some(first)
+    }
+
+    /// Counts what a frame came to (the link's `Status`), and gives the uplink it was, if any.
+    fn tally(&mut self, heard: Heard) -> Option<Uplink> {
+        match heard {
+            Heard::Uplink(uplink) => {
+                self.frames.taken_in = self.frames.taken_in.wrapping_add(1);
+                Some(uplink)
+            }
+            Heard::PassedOver(why) => {
+                self.frames.count(why);
+                None
+            }
+            Heard::Answered | Heard::Nothing => None,
+        }
+    }
+
+    /// Keeps an uplink taken in during a handshake; `false` when [`HELD_UPLINKS`] are kept.
+    fn hold(&mut self, uplink: Uplink) -> bool {
+        match self.held.iter_mut().find(|slot| slot.is_none()) {
+            Some(slot) => {
+                *slot = Some(uplink);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// No room to keep another uplink.
+    fn held_full(&self) -> bool {
+        self.held.iter().all(Option::is_some)
     }
 
     /// One frame, received before `until_ms`.
@@ -587,8 +642,9 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
 
     /// Answers a confirmed frame: after the turnaround, an `Ack` with the gateway's own next
     /// counter, the counter it answers, the strength it was heard at, and the flag when something
-    /// waits for the node. Skipped (the node sends again) when the counter is locked or the duty
-    /// cycle has no room, which is checked before a counter is spent. TOWER's `Net::send_ack`.
+    /// waits for the node, except during a pairing handshake, when nothing can be sent after it.
+    /// Skipped (the node sends again) when the counter is locked or the duty cycle has no room,
+    /// which is checked before a counter is spent. TOWER's `Net::send_ack`.
     async fn send_ack(&mut self, dest: u32, acked: u32, rssi: i16) {
         if !self.can_send() {
             return;
@@ -602,7 +658,7 @@ impl<R: Radio, C: Clock, A: AesBlock, W: Watermark> Gateway<R, C, A, W> {
         payload[..4].copy_from_slice(&acked.to_le_bytes());
         // Clamped, not wrapped: below -128 dBm a bare cast would report a strong link.
         payload[4] = rssi.clamp(i16::from(i8::MIN), i16::from(i8::MAX)) as i8 as u8;
-        payload[5] = if peer.waiting.is_some() {
+        payload[5] = if peer.waiting.is_some() && !self.handshaking {
             ack_flags::PENDING
         } else {
             0
