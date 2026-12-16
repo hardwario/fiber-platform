@@ -1028,42 +1028,6 @@ gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_R
 - Needs: D30 (2026-11-23).
 - Done when: on the bench a node clicking through another node's pairing loses no event.
 
-### T30. The FIBER pages of docs.hardwario.com (M7)
-
-State (2026-11-21): started at the maintainer's word, written in full (not as a draft) in
-`../docs/fiber`, kept on this computer: the site publishes what is pushed, and until a FIBER Setup
-that installs the platform is out (T12, D24) its readers' FIBER Setup installs the earlier
-software. Written the same day, in full, in `../docs` (not committed there): `installation.md` in
-place of the setup by hand (FIBER Setup's nine steps with five of its screenshots, the settings,
-after the first start, changing the components later, and the platform's installer on a Raspberry
-Pi OS written by hand, with the `config.txt` lines never to add); new pages `components.md`,
-`thermometers.md` (from a probe to the starter flow and its dashboard, M7's "Done when"),
-`front-panel.md`, `tower-nodes.md`, `fiber-command.md`, `mqtt.md`; `introduction.md` says TOWER nodes
-now and STICKER planned, and leads to the new pages; the sidebar lists all eight; the 13 Raspberry
-Pi Imager screenshots of the old page are removed. Every fact from the platform's own docs, each
-checked against them (corrected on the way: a port's LED does not change when a probe is plugged
-in, the probes are read every 10 s, `ports.power` and `leds.set` take one port or LED). The site
-builds (`npm run build`), the FIBER pages without a warning. Before the pages are pushed, with the
-first release: the versions and CRCs in the examples to that release's, the times on the
-installation page measured with the ready-made image (D28: the write, the first start, which no
-longer downloads), and what is still untried on a FIBER checked again (FIBER Setup's first start
-with the platform, ChirpStack with a card;
-`fiber radio remove` and `rename` were tried on the bench, 2026-11-21, as the pages have them).
-2026-11-23: the installation page's times put to what the bench measured with the ready-made image
-(the write 5 to 7 minutes, the first start about 4 minutes with every component ticked, the whole
-about 15 minutes), in `../docs` (not committed there).
-
-In `../docs/fiber`. The pages there describe a setup by hand that no longer works.
-
-- [x] The installation page, around FIBER Setup
-- [x] New pages: the components, the `fiber` command, the MQTT topics, pairing a TOWER node, the
-      front panel; and the thermometers, from a probe to a Node-RED flow
-- [x] What the old pages get wrong, put right: the Node-RED installer that is gone, the default
-      password, the name of the FIBER, the `config.txt` lines
-- [ ] Pushed to `../docs` with the first release (D24), its versions in the examples
-
-- Needs: a FIBER Setup that installs the platform is out (T12, D24) before the pages are pushed.
-
 ### T32. A ready-made image (M7)
 
 State (2026-11-23): every step done. Left for the "Done when": a first start on a network without
@@ -3318,7 +3282,7 @@ panic.
 
 Done 2026-12-15: release 1.2.1 published (`a11aad7`, tag `v1.2.1`, run 49525147340; immutable,
 latest). FIBER Setup names it since its `d895031` (CI green, 49527802072); its users get it with
-FIBER Setup's next release. The bench FIBER (`fiber-19cb4010`) still runs 1.1.2.
+FIBER Setup 1.4.1, published 2026-12-15 (`14767af`, tag `v1.4.1`, run 49663122950). The bench FIBER (`fiber-19cb4010`) still runs 1.1.2.
 State (2026-12-15): started at the maintainer's word ("yea, tag, release"), after T72. 1.2.1, a
 patch: what it brings since 1.2.0 is T72 (`47841a5`, `6c93535`, `78b2eae`, CI green 49506846801):
 a card that is in already is taken by the apply, and the MQTT forwarder is started by a path unit
@@ -3348,6 +3312,53 @@ show 1.2.1); its CI green on Windows, macOS and Linux (49527802072).
 
 - Needs: T72 (`78b2eae`).
 - Done when: release 1.2.1 is published, its files check out, and FIBER Setup names it.
+
+### T30. The FIBER pages of docs.hardwario.com (M7)
+
+Done 2026-12-13, recorded 2026-12-16: the pages went out in the docs site's new repository,
+`hardwario/website-hardwario-docs` (pull request 350, "FIBER: docs on FIBER Setup and the FIBER
+platform (EN, CS)", merged 2026-12-13, `efca045`), not in `../docs` (`hardwario/docs`), and have
+been kept up since (pull requests 351 and 352, MQTT over TLS and FIBER Setup 1.4.0). Checked in the
+night from GitHub: `fiber/` there has every page this task wrote (installation, components, the
+`fiber` command, MQTT, TOWER nodes, the front panel, thermometers) and more (first steps, the
+advanced installation, LoRaWAN, MQTT over TLS, a changelog); the examples name release 1.2.0 and
+TOWER's `cb3b25c`. Two things for the maintainer: the example of `fiber status` shows made-up
+image CRCs (`0x6f1c2a90`, `0x1a2b3c4d`), and `../docs` on this computer still holds this task's
+first drafts of 2026-11-21, uncommitted, which the published pages replace.
+State (2026-11-21): started at the maintainer's word, written in full (not as a draft) in
+`../docs/fiber`, kept on this computer: the site publishes what is pushed, and until a FIBER Setup
+that installs the platform is out (T12, D24) its readers' FIBER Setup installs the earlier
+software. Written the same day, in full, in `../docs` (not committed there): `installation.md` in
+place of the setup by hand (FIBER Setup's nine steps with five of its screenshots, the settings,
+after the first start, changing the components later, and the platform's installer on a Raspberry
+Pi OS written by hand, with the `config.txt` lines never to add); new pages `components.md`,
+`thermometers.md` (from a probe to the starter flow and its dashboard, M7's "Done when"),
+`front-panel.md`, `tower-nodes.md`, `fiber-command.md`, `mqtt.md`; `introduction.md` says TOWER nodes
+now and STICKER planned, and leads to the new pages; the sidebar lists all eight; the 13 Raspberry
+Pi Imager screenshots of the old page are removed. Every fact from the platform's own docs, each
+checked against them (corrected on the way: a port's LED does not change when a probe is plugged
+in, the probes are read every 10 s, `ports.power` and `leds.set` take one port or LED). The site
+builds (`npm run build`), the FIBER pages without a warning. Before the pages are pushed, with the
+first release: the versions and CRCs in the examples to that release's, the times on the
+installation page measured with the ready-made image (D28: the write, the first start, which no
+longer downloads), and what is still untried on a FIBER checked again (FIBER Setup's first start
+with the platform, ChirpStack with a card;
+`fiber radio remove` and `rename` were tried on the bench, 2026-11-21, as the pages have them).
+2026-11-23: the installation page's times put to what the bench measured with the ready-made image
+(the write 5 to 7 minutes, the first start about 4 minutes with every component ticked, the whole
+about 15 minutes), in `../docs` (not committed there).
+
+In `../docs/fiber`. The pages there describe a setup by hand that no longer works.
+
+- [x] The installation page, around FIBER Setup
+- [x] New pages: the components, the `fiber` command, the MQTT topics, pairing a TOWER node, the
+      front panel; and the thermometers, from a probe to a Node-RED flow
+- [x] What the old pages get wrong, put right: the Node-RED installer that is gone, the default
+      password, the name of the FIBER, the `config.txt` lines
+- [x] Pushed with the first release (D24), its versions in the examples: published in
+      `hardwario/website-hardwario-docs` (pull request 350, 2026-12-13), naming 1.2.0
+
+- Needs: a FIBER Setup that installs the platform is out (T12, D24) before the pages are pushed.
 
 ### T17. The agent's core (M2)
 
