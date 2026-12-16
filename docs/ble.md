@@ -4,8 +4,10 @@ How HARDWARIO Manager on a phone talks to a FIBER over Bluetooth Low Energy: to 
 it is, how far its setup is, and to put it on Wi-Fi. Nothing else goes over Bluetooth; everything
 else is MQTT ([`mqtt-api.md`](mqtt-api.md)).
 
-**Status: a draft (T28), for the maintainer and then for the people who make HARDWARIO Manager.**
-Nothing is built on it until they agree (D3). Not tried with a phone.
+**Status: a draft (T28), reviewed by the people who make HARDWARIO Manager** (GitHub issue 4,
+2026-12-09). Their three findings and three proposals are in this page: two findings and one
+proposal as they made them, the rest as the maintainer decided (D34, D35, D36, 2026-12-16).
+Nothing is built on it until both sides agree (D3). Not tried with a phone.
 
 ## What it is for
 
@@ -44,6 +46,13 @@ and `rsp/{id}`:
 ```json
 {"id":"a1","ok":true,"data":{"networks":[{"ssid":"Office","signal":-52,"security":"wpa2"}]}}
 ```
+```json
+{"id":"a2","ok":false,"code":"wrong_password","error":"wrong password"}
+```
+
+An error carries a **`code`**, which the app matches and which never changes for the same
+failure, beside the **`error`**, which is for a person (D36, as on MQTT). An app that meets a
+`code` it does not know treats it as `failed`.
 
 ## Messages in pieces
 
@@ -69,27 +78,45 @@ Only these five. Each gets one answer; the times are the longest the app waits.
 |---|---|---|---|
 | `device.info` | | `{"name","hardware","serial","version"}` | 1 s |
 | `setup.state` | | `{"state","step","steps","component"}`: `state` as `fiber platform status` has it (`running`, `done`, `partly`, `failed`, or `none` before the first apply) | 1 s |
-| `wifi.scan` | | `{"networks":[{"ssid","signal","security"}]}`: the strongest first, `signal` in dBm, `security` one of `open`, `wpa2`, `wpa3` | 15 s |
+| `wifi.scan` | | `{"networks":[{"ssid","signal","security"}]}`: the strongest first, `signal` in dBm, `security` one of `open`, `wpa2`, `wpa3`. One entry per network: a network with several access points (2.4 and 5 GHz, or a few in a building) has the `signal` of its strongest and the strongest `security` among them. Hidden networks (no SSID) are left out | 15 s |
 | `wifi.connect` | `{"ssid","password"}` | `{"address"}`, the IPv4 address it got | 45 s |
 | `net.status` | | `{"ethernet":{"up","address"},"wifi":{"ssid","signal","address"}}`, `null` for what is not there | 1 s |
 
-Errors of their own: `wifi.connect` answers `wrong password`, `no such network` or `no address`
-(it joined, and no DHCP server answered). The password is not kept anywhere but in
-NetworkManager's own connection, readable by root alone.
+Errors of their own, by `code`: `wifi.connect` answers `wrong_password`, `no_such_network` or
+`no_address` (it joined, and no DHCP server answered). Any request can answer `unknown_op`,
+`invalid_argument` and `failed`, as on MQTT ([`mqtt-api.md`](mqtt-api.md), "Requests"). The
+password is not kept anywhere but in NetworkManager's own connection, readable by root alone.
 
 ## Who may talk
 
-- **Nothing without a press on the FIBER.** The FIBER advertises, and takes a pairing, only for 5
-  minutes after *Set up from the phone* in its menu (T21). The display says so, and shows the
-  time left.
+- **Nothing without a press on the FIBER.** The FIBER advertises, and takes a connection, only
+  after *Set up from the phone* in its menu (T21). The display says so, and shows the time left.
+- **How long** (D35): 5 minutes from the press until a phone has paired (connecting and reading
+  `info` do not count). Once paired, 5 minutes without a request on `rpc_rx`; a request counts
+  until its answer is sent, and the display's count starts at 5:00 again with each one. At most
+  30 minutes from the press, however busy the phone, so that one phone cannot hold the FIBER.
 - **Pairing with a passkey:** LE Secure Connections, the FIBER shows the six digits on its display
   and the phone types them in. A link that is not paired that way, or is only encrypted, cannot
   write `rpc_rx` or subscribe to `rpc_tx`; `info` stays readable.
 - **One phone at a time.** A second connection is refused while one is open.
-- **The advertisement** carries the service's UUID and the FIBER's name (`fiber-abcdef12`), so
-  the app finds FIBERs without connecting.
-- **After the 5 minutes,** or when the menu closes it, advertising stops and an open link is
-  dropped. Bonds are not kept: the next time is paired again.
+- **Connecting asks nothing.** BlueZ's own GATT client is off for a phone that connects
+  (`[GATT] Client = false` in `bluetoothd`'s settings): otherwise `bluetoothd` reads the phone's
+  services, an iPhone answers some of those reads with *Insufficient Authentication*, BlueZ asks
+  for security, and the iPhone asks for the passkey the moment it connects, before the app has
+  read `info` or the user has picked a FIBER (seen by the app's developers on another FIBER
+  service). The FIBER never needs the phone's services.
+- **The advertisement** carries the service's UUID, and the **scan response** the FIBER's complete
+  name (`fiber-abcdef12`). They do not fit in one: an advertisement holds 31 bytes, the flags take
+  3 and the UUID 18, which leaves 10, and the name needs 16. The app scans actively, so it gets
+  both without connecting. With BlueZ's `LEAdvertisement1`: `ServiceUUIDs` and `LocalName`,
+  nothing else (BlueZ 5.82 puts `LocalName` into the scan response).
+- **When the time is up,** or when the menu closes it, advertising stops and an open link is
+  dropped.
+- **The bond of the last phone is kept** (D34), one at most: the same phone comes back without
+  the passkey, but still only after a press. The next phone that pairs replaces it, and *Forget
+  the phone* in the menu removes it. An iPhone whose bond was replaced so, or whose FIBER was
+  written again by FIBER Setup, needs *Settings, Bluetooth, Forget This Device* before it pairs
+  again: iOS gives an app no way to remove a bond.
 
 ## If phones pair badly
 

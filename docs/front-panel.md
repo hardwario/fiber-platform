@@ -67,6 +67,8 @@ row, and turns the page as the button goes down, not when it comes up.
   right to do that itself: it writes `/run/fiber-agent/restart`, and `fiber-restart.path` has
   the system restart (D23).
 - **Set up from the phone** comes with the Bluetooth profile (T29, [`ble.md`](ble.md)).
+- **Forget the phone** removes the bond of the phone that paired last (D34); it comes with
+  *Set up from the phone* (T29).
 
 ## Over the pages
 

@@ -342,8 +342,13 @@ send at once yet.
 {"id":"3f2b8c1e","ok":true,"data":{"ports":[true,true,false,true,true,true,true,true]}}
 ```
 ```json
-{"id":"3f2b8c1e","ok":false,"error":"the south bridge does not answer"}
+{"id":"3f2b8c1e","ok":false,"code":"south_bridge_silent","error":"the south bridge does not answer"}
 ```
+
+**`code`** is what a client matches: it never changes for the same failure (D36). **`error`** is
+for a person, and its words may change. A client that meets a `code` it does not know treats it
+as `failed`, so a new code needs no new schema number. Not built yet (T75): the agent answers
+`error` alone so far.
 
 - **Subscribe to `rsp/+` once,** before the first request, and match answers by `id`.
 - **Never retain a request.** A retained one is cleared and not run.
@@ -351,13 +356,26 @@ send at once yet.
   done (up to 2 minutes). While a chip is being flashed, the other requests wait for it. A request with a bad `id`, a repeated `id` (the agent remembers the last
   64) or a payload that is not JSON is dropped without an answer.
 
-Errors that any op can answer:
+**The codes,** with the `error` each comes with now:
 
-| `error` | Why |
-|---|---|
-| `unknown op` | There is no such op |
-| `invalid argument: ...` | A parameter is missing or wrong; the rest says which |
-| `the south bridge does not answer` | The op needs it, and it is `silent` or being flashed |
+| `code` | `error` | Who answers it, and why |
+|---|---|---|
+| `unknown_op` | `unknown op` | Any op: there is no such op |
+| `invalid_argument` | `invalid argument: ...` | Any op: a parameter is missing or wrong; the rest says which |
+| `south_bridge_silent` | `the south bridge does not answer` | An op that needs it, while it is `silent` or being flashed |
+| `north_bridge_silent` | `the north bridge does not answer` | The radio's ops |
+| `no_radio` | `the radio is not there` | The radio's ops, on a FIBER without the `radio` component |
+| `no_buzzer` | `the buzzer is not there` | `buzzer.beep` |
+| `no_image` | `this fiber program carries no firmware image` | `firmware.flash` |
+| `flash_limit` | `flashed three times in the last hour; try again later` | `firmware.flash` |
+| `bootloader_silent` | `the bootloader does not answer (...)` | `firmware.flash` |
+| `wrong_chip` | `the chip is 0x..., not 0x...; nothing was erased` | `firmware.flash` |
+| `readout_protected` | `the chip has readout protection (...)` | `firmware.flash` |
+| `flash_failed` | `the image does not check out after writing`, and any other failure of a flash | `firmware.flash` |
+| `pairing_open` | `a pairing window is open already`, `a pairing window is open: close it first (...)` | `radio.pairing_open`, `radio.node_add` |
+| `nodes_full` | `16 nodes already` | `radio.pairing_open`, `radio.node_add` |
+| `no_such_node` | `no such node` | `radio.node_remove`, `radio.node_rename` |
+| `failed` | anything else | Any op |
 
 ### `ports.power`
 
@@ -409,8 +427,8 @@ Writes the image the agent carries to a chip, also when the chip runs it already
 | `chip` | `"south"` or `"north"` |
 
 `data`: `{"crc":"0x6f1c2a90"}`, the CRC-32 of the image now on the chip. While it runs,
-`firmware/{chip}` says `flashing`. Errors of its own: `the bootloader does not answer`, `the chip
-has readout protection`, `the image does not check out after writing`.
+`firmware/{chip}` says `flashing`. Errors of its own: `no_image`, `flash_limit`,
+`bootloader_silent`, `wrong_chip`, `readout_protected`, `flash_failed`.
 
 ### `buzzer.beep`
 
@@ -483,8 +501,8 @@ north bridge's 16 places taken. Close the window first (`radio.pairing_cancel`).
 
 `data`: none. The outcome comes on `radio/pairing`.
 
-The radio's requests can also answer `the north bridge does not answer`, `no such node`,
-`16 nodes already` and `a pairing window is open already`.
+The radio's requests can also answer `no_radio`, `north_bridge_silent`, `no_such_node`,
+`nodes_full` and `pairing_open`.
 
 ## Example
 
