@@ -414,8 +414,10 @@ gpio=23-25=ip,pu
 - The reset lines (GPIO7, 22) are inputs with pull-ups, so each microcontroller can still pull its
   own reset; the agent later requests them as open-drain outputs. The BOOT0 lines (GPIO26, 27) are
   held low. GPIO17 high keeps the buzzer silent.
-- GPIO10 and 11 are left alone: the right level depends on the card in the mini-PCIe slot
-  (`settings.hardware.minipcie`).
+- GPIO10 and 11 are left alone, by `config.txt` and by the agent. A RAK5146 USB card needs
+  neither: it does not use pin 22, pin 31 is its GPS's input, and it runs with both left inputs
+  (seen 2026-12-14, [`bench-checks.md`](bench-checks.md), check 3). What the LTE modem needs on
+  its PERST# and DTR comes with a component for it (not planned yet; not tried with a modem).
 - A bare `dtoverlay=pwm` would take GPIO18, the LCD's chip select: the pin must be named.
 - **Never** `dtparam=spi=on`, `dtoverlay=w1-gpio` or `ctsrts` on this board
   ([`hardware.md`](hardware.md)). `fiber doctor` fails when it finds one of them.

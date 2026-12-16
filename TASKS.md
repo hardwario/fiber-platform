@@ -21,7 +21,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
 | M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
-| M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; the mini-PCIe lines are left, T17) |
+| M2 | The agent's core and the south bridge | T13 to T18, T66, T68 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
 | M5 | The north bridge | T22 to T27, T47, T53, T68 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
@@ -417,68 +417,6 @@ password also opens services on the network. ChirpStack's user is `admin` (T9), 
   `config.txt` block, so FIBER Setup does not.
 - Done when: a FIBER written by the new FIBER Setup comes up with the chosen components, and the
   last step shows a link for each.
-
-### T17. The agent's core (M2)
-
-State (2026-11-19): on a FIBER: the agent flashed the south bridge, which had the earlier firmware,
-on its own at its first start (M2's first line), and again after an update; a flash stopped hard
-recovered by itself, and so did a power cut in the middle of the north bridge's write (M2's second
-line, T15, 2026-11-21); stopping the agent gives the fallback pattern on the south bridge's pins,
-read over SWD (M2's third line, T16); `fiber status`, `power`, `ports`, `leds`, `firmware status`
-and `firmware flash` work through MQTT. The voltages were too low until the firmware's fix (T36),
-and a single reading was too noisy for the 0.05 V rule: 38 messages on `power` in 2 minutes, so
-the agent averages 8 readings now (T36). Left: the mini-PCIe lines (a card). After the agent restarts, the ports are all on and the LEDs automatic
-again, whatever a client had set: as the code has it, and now written in `docs/mqtt-api.md`. With no cell
-`power` says `"battery": null` since T37.
-Earlier (2026-11-18): everything that needs no board is written and tested (`just check` and
-the converge test pass on the computer; commit `b8f038d`, CI run 44206746581 green). `fiber agent`
-runs: the core's logic (`agent/src/agent/`), the loop around it (the south link every second, MQTT,
-requests, port cycles), MQTT through rumqttc without TLS, `agent.toml` with defaults. The agent
-carries the south bridge's image (`just build-fiber` builds it in) and flashes the chip through the
-flasher's adapters to the real port and GPIO lines; tested against the loop with a fake bus, not
-against a chip. The command line's clients are written: `status`, `power`, `ports`, `leds`,
-`firmware status` and `firmware flash` through MQTT, `firmware chip` on the bootloader directly
-(tested against the simulated one); `power --follow` is not (T19 builds it). The converge test runs
-the agent through Mosquitto against `fiber south-simulator` on a pseudo-terminal (step 8d); the
-service came with T18. Not done: the mini-PCIe lines (they wait for T2's levels); anything on a
-FIBER. Settled: `Hello` carries `VREFINT_CAL`; a board without dividers is a setting (`[board]
-dividers`); rumqttc's loop runs in a task of its own, and a publish while the broker is down is
-dropped (every retained topic is sent again after the reconnect); the simulator says it runs the
-image the program carries, so that the agent leaves it alone; without the south bridge's port the
-agent goes on with MQTT (found by T18).
-
-The one program that owns the board. This task gives it the south bridge and its first topics.
-
-- [x] The crates: `tokio` on one thread, `rumqttc` without TLS, `tokio-serial`, `gpiocdev`
-- [x] `agent/src/board.rs`: every pin, device path and I2C address of rev 2.1, from
-      `docs/hardware.md`. A test that no GPIO is used twice (done with T7, for `fiber doctor`)
-- [x] The shape: one task holds the state; MQTT is an adapter around it (the LCD and Bluetooth
-      will be two more). The board keeps working while the broker is down
-- [x] The south link: `Desired` every second, `Status` and `Hello` read; the counts turned into
-      volts (battery: the pin times 2; input: the pin times 398 / 68); PoE or battery, with a
-      margin so that it does not flap
-- [x] Firmware: the south bridge's image is built into the program (the north bridge's comes
-      with T26). A chip whose `Hello` names another image or another schema tag, or that says
-      nothing, is flashed (T15). At most three tries for one image in an hour, remembered
-      across restarts
-- [ ] The mini-PCIe card's two lines (GPIO10 and 11), set for the card that
-      `hardware.minipcie` names, with the levels T2 found
-- [x] MQTT: the last will on `status`, every retained topic sent again after a reconnect,
-      requests and answers, the `schema` number
-- [x] `/etc/fiber/agent.toml`, with defaults that need no file
-- [x] The command line as a client of MQTT: `status`, `power`, `ports`, `leds`, `firmware
-      status`, `firmware flash` (through the agent). `firmware chip` talks to the bootloader
-      itself and refuses while the agent holds the port; `doctor` only reads
-- [x] The service: the user `fiber-agent`, read-only system directories, only the devices it needs,
-      no capabilities, a watchdog. Written with T18, whose role installs it
-- [x] Tests without a board: against the south bridge simulator, the simulated bootloader, and
-      a broker inside the test (Mosquitto in the converge test, step 8d)
-
-Watch out: the schematic has a variant of the board without the two voltage dividers. On such a
-board the two voltages read nothing useful, and `power` has to say so.
-
-- Needs: T14 to T16.
-- Done when: the three lines under "M2" hold on a FIBER.
 
 ### T19. Thermometers (M3)
 
@@ -1292,7 +1230,7 @@ Its tasks, T4 to T12, are in progress or done.
 Done when: a unit with the earlier south bridge firmware is flashed by the agent on its own; a
 power cut in the middle of flashing recovers; stopping the agent shows the fallback LED pattern.
 
-Its tasks, T13 to T18, are in progress or done; T68 is ahead.
+Its tasks, T13 to T18, are done; T68 is ahead.
 
 #### T68. The next embassy release in both firmwares (M2, M5)
 
@@ -1365,7 +1303,8 @@ documentation alone.
 ### Not planned
 
 Later, perhaps: US 915 with frequency hopping; the STICKER LoRa personality (D4); a component for
-the LTE modem; the accelerometer; dimmed LEDs; InfluxDB and Grafana (D13); the remote shell and
+the LTE modem (with it, the levels its PERST# and DTR need on GPIO11 and 10, from T17, tried with
+a modem on the bench); the accelerometer; dimmed LEDs; InfluxDB and Grafana (D13); the remote shell and
 bulk transfer of the TOWER radio.
 
 Not at all: what the earlier agent did for another product (its web portal, alarms, beacons,
@@ -3403,6 +3342,84 @@ show 1.2.1); its CI green on Windows, macOS and Linux (49527802072).
 
 - Needs: T72 (`78b2eae`).
 - Done when: release 1.2.1 is published, its files check out, and FIBER Setup names it.
+
+### T17. The agent's core (M2)
+
+Done 2026-12-16: the "Done when" held on a FIBER since 2026-11-21 (M2's three lines: the south
+bridge flashed by the agent on its own, a stopped flash and a power cut recovered, the fallback
+pattern when the agent stops). The last step, the mini-PCIe lines, closed at the maintainer's
+word (2026-12-16): `none` and `rak5146` need nothing on GPIO10 and 11 (T2's check 3), and the
+LTE modem's PERST# and DTR go with the LTE component, under "Not planned".
+State (2026-12-16, night): the last open step, the mini-PCIe lines, read again after T2's check 3
+(2026-12-14): a RAK5146 USB card needs nothing on GPIO10 or 11 (it does not use pin 22, and pin
+31 is its GPS's input), and runs with both left inputs, which is what the agent does today
+(nothing in `agent/src` touches them). So for `none` and `rak5146` there is nothing to set. The
+LTE modem's levels were never tried (no modem on the bench) and nothing uses the modem: they go
+with the LTE component, under "Not planned". The step split so; `docs/provisioning.md` says it.
+"Done when" held since 2026-11-21 (M2's three lines, on a FIBER). The maintainer took the
+split on 2026-12-16.
+State (2026-11-19): on a FIBER: the agent flashed the south bridge, which had the earlier firmware,
+on its own at its first start (M2's first line), and again after an update; a flash stopped hard
+recovered by itself, and so did a power cut in the middle of the north bridge's write (M2's second
+line, T15, 2026-11-21); stopping the agent gives the fallback pattern on the south bridge's pins,
+read over SWD (M2's third line, T16); `fiber status`, `power`, `ports`, `leds`, `firmware status`
+and `firmware flash` work through MQTT. The voltages were too low until the firmware's fix (T36),
+and a single reading was too noisy for the 0.05 V rule: 38 messages on `power` in 2 minutes, so
+the agent averages 8 readings now (T36). Left: the mini-PCIe lines (a card). After the agent restarts, the ports are all on and the LEDs automatic
+again, whatever a client had set: as the code has it, and now written in `docs/mqtt-api.md`. With no cell
+`power` says `"battery": null` since T37.
+Earlier (2026-11-18): everything that needs no board is written and tested (`just check` and
+the converge test pass on the computer; commit `b8f038d`, CI run 44206746581 green). `fiber agent`
+runs: the core's logic (`agent/src/agent/`), the loop around it (the south link every second, MQTT,
+requests, port cycles), MQTT through rumqttc without TLS, `agent.toml` with defaults. The agent
+carries the south bridge's image (`just build-fiber` builds it in) and flashes the chip through the
+flasher's adapters to the real port and GPIO lines; tested against the loop with a fake bus, not
+against a chip. The command line's clients are written: `status`, `power`, `ports`, `leds`,
+`firmware status` and `firmware flash` through MQTT, `firmware chip` on the bootloader directly
+(tested against the simulated one); `power --follow` is not (T19 builds it). The converge test runs
+the agent through Mosquitto against `fiber south-simulator` on a pseudo-terminal (step 8d); the
+service came with T18. Not done: the mini-PCIe lines (they wait for T2's levels); anything on a
+FIBER. Settled: `Hello` carries `VREFINT_CAL`; a board without dividers is a setting (`[board]
+dividers`); rumqttc's loop runs in a task of its own, and a publish while the broker is down is
+dropped (every retained topic is sent again after the reconnect); the simulator says it runs the
+image the program carries, so that the agent leaves it alone; without the south bridge's port the
+agent goes on with MQTT (found by T18).
+
+The one program that owns the board. This task gives it the south bridge and its first topics.
+
+- [x] The crates: `tokio` on one thread, `rumqttc` without TLS, `tokio-serial`, `gpiocdev`
+- [x] `agent/src/board.rs`: every pin, device path and I2C address of rev 2.1, from
+      `docs/hardware.md`. A test that no GPIO is used twice (done with T7, for `fiber doctor`)
+- [x] The shape: one task holds the state; MQTT is an adapter around it (the LCD and Bluetooth
+      will be two more). The board keeps working while the broker is down
+- [x] The south link: `Desired` every second, `Status` and `Hello` read; the counts turned into
+      volts (battery: the pin times 2; input: the pin times 398 / 68); PoE or battery, with a
+      margin so that it does not flap
+- [x] Firmware: the south bridge's image is built into the program (the north bridge's comes
+      with T26). A chip whose `Hello` names another image or another schema tag, or that says
+      nothing, is flashed (T15). At most three tries for one image in an hour, remembered
+      across restarts
+- [x] The mini-PCIe card's two lines (GPIO10 and 11) for `none` and `rak5146`: nothing to set,
+      both left inputs (T2's check 3, 2026-12-14); the agent leaves them alone, and
+      `docs/provisioning.md` says why (2026-12-16)
+- [x] The LTE modem's PERST# and DTR: moved to the LTE component ("Not planned"), at the
+      maintainer's word (2026-12-16); to be tried with a modem on the bench when it comes
+- [x] MQTT: the last will on `status`, every retained topic sent again after a reconnect,
+      requests and answers, the `schema` number
+- [x] `/etc/fiber/agent.toml`, with defaults that need no file
+- [x] The command line as a client of MQTT: `status`, `power`, `ports`, `leds`, `firmware
+      status`, `firmware flash` (through the agent). `firmware chip` talks to the bootloader
+      itself and refuses while the agent holds the port; `doctor` only reads
+- [x] The service: the user `fiber-agent`, read-only system directories, only the devices it needs,
+      no capabilities, a watchdog. Written with T18, whose role installs it
+- [x] Tests without a board: against the south bridge simulator, the simulated bootloader, and
+      a broker inside the test (Mosquitto in the converge test, step 8d)
+
+Watch out: the schematic has a variant of the board without the two voltage dividers. On such a
+board the two voltages read nothing useful, and `power` has to say so.
+
+- Needs: T14 to T16.
+- Done when: the three lines under "M2" hold on a FIBER.
 
 ## Decisions ahead
 
