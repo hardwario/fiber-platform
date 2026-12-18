@@ -965,132 +965,6 @@ makes moving the pin a procedure and not an adventure.
 - Needs: T26.
 - Done when: the bench run and the 24 hours pass, and their results are written down.
 
-### T53. The north bridge serves other nodes while one pairs (M5)
-
-State (2026-12-18): on the bench (T76): nothing lost in a window or a handshake, 18 pairings at
-the first try; 3 of 360 clicks lost right after a pairing, in the new node's first uplinks, which
-is the air (as on a node's restart), not T53's (the steps below). The handshake's own times
-taken on the air (node B as TOWER's sniffer while A paired, then `radio_button` again; both
-nodes paired and clicking after). Every step is ticked; waiting for D38 (does "Done when" hold,
-with the loss right after a pairing being the air's). Earlier (2026-12-16, night):
-started without the maintainer ("feel free to work on the product while I am afk"), D30 being
-the maintainer's answer already. **Found in the code: the loss is the whole
-window, not only the handshake.** While a window is open, the north bridge's loop calls only
-`Gateway::pair` (`firmware/north/src/main.rs`, `work`), and `pair` opens every frame under
-`JOIN_FRAME_KEY` (`rx_under`): a paired node's data frame does not open, so it is neither
-acknowledged nor passed on, from the window's opening to its end (60 s by default, up to 600 s).
-The bench run fits it: node B's window was open about 6 s (15:17:05 to 15:17:11), node A clicked
-every 2 s, 2 events lost and 1 on a second try. So the first fix needs no measurement: every
-frame heard in the window that is not a join goes the way `recv` takes it. The steps put in that
-order; the measurement stays for the handshake's own waits. Written the same night: the design
-(`docs/firmware/`), the gateway (`crates/tower-air`: `pair` returns `WindowEvent`, uplinks kept
-during the wait for the confirmation come out of `take_held`, none taken in during the short wait
-for the nonce, where an acknowledgement could cover it; a TOWER node tries an uplink 3 times,
-`UPLINK_REPS` in its `firmware/src/taf/node.rs`), 5 new tests and one longer, the old 7
-passing, each new rule shown to fail its test when broken; the north bridge's loop. An
-independent review then found one real fault (an acknowledgement late in a handshake can cover
-the confirmation) and three small ones; all four fixed with 3 more tests. A second review of the
-fixed code found no fault at TOWER's timing, and one gap (with a lost confirmation the 900 ms
-without answers held all 3 tries of an uplink): the gateway now answers again from 1.4 s after
-the reveal, with one more test; `just check` passes (the steps below). Next: the maintainer reads it and says whether to commit; then the bench
-(a release, or a bench build, with this firmware). Committed as `9eec3aa`, CI green (run 49749562282); not run on
-a FIBER. Next: the bench build, when the maintainer is at the bench.
-
-D30: a node's messages must not be lost while another node pairs. On the bench (2026-11-23, T27)
-2 of 40 events of a clicking node were lost during a pairing: the north bridge serves one
-handshake at a time, up to 5 s (`WATCHDOG_US` in `firmware/north/src/main.rs`), and a TOWER node
-gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_REPS` in TOWER's
-`firmware/src/taf/node.rs`, at most `MAX_REPS`; 200 ms each and up to 100 ms of backoff, in its
-`firmware/src/radio/net/mod.rs`).
-
-- [x] Where the loss is: the whole window, read in the code (2026-12-16; the state above)
-- [x] The design, in `docs/firmware/` first (2026-12-16): `radio.md` ("Pairing a node"), the loop
-      in `north.md`, what the agent gets in `north-link.md` (which still said the uplinks wait
-      for the window's end), and `radio-compat.md` ("Where the FIBER's gateway does otherwise,
-      on purpose"). Between handshakes an uplink is passed on at once and what waits for its node
-      sent after it; while a handshake waits for the confirmation up to 4 are acknowledged, kept
-      and passed on at its end, their acknowledgement without the downlink flag, a fifth not
-      acknowledged; while it waits for the nonce none is taken in
-- [x] The gateway (`crates/tower-air`): `pair` returns a node paired, an uplink, or nothing; the
-      uplinks kept during a handshake taken with `take_held`; the frames counted as `recv` counts
-      them. Tests on the made-up air (2026-12-16): an uplink between handshakes (acknowledged,
-      passed on, its downlink after it, the window still open), one during the wait for the
-      confirmation (kept, no flag, the node still pairs, no later), one during the wait for the
-      nonce (left; the node's next try kept), a fifth not acknowledged, a failed handshake that
-      ends the turn for what it kept, and an uplink without the counter's floor (taken in, not
-      acknowledged). Broken on purpose three ways, each failed a test
-- [x] The north bridge's loop (`firmware/north/src/main.rs`): the kept uplinks passed on first,
-      without a delivery after them; an uplink between handshakes as outside a window
-      (`pass_on`). `just check` passes (2026-12-16; `check-host` and `check-north` again after a
-      last change to two comments). The image after it: 63.8 KB of code, 5.7 KB of RAM taken
-      statically (the chip has 256 KB and 64 KB)
-- [x] An independent review (a fresh agent, the code only, 2026-12-16) found: (1) an
-      acknowledgement late in the wait for the confirmation can cover it, and a TOWER node sends
-      its confirmation once (its `Net::join`), so the pairing fails; (2) an unconfirmed frame left
-      is lost for good, as it is never sent again; (3) `handshaking` stays set when a `pair` turn
-      is dropped half way and only `recv` follows; (4) the firmware passes the kept uplinks on
-      before `add_peer`. Fixed (2026-12-16): during a handshake an answer (an acknowledgement, a
-      keyed join's) goes only in the first 900 ms after the reveal (`ANSWER_UNTIL_MS`; TOWER
-      measured 1185 ms for the node's shared secret); outside it, and in the wait for the nonce,
-      only a frame that would draw an answer is left, and an unconfirmed uplink is kept; `recv`
-      clears the flag; the firmware adds the peer first. `docs/firmware/radio.md` and
-      `radio-compat.md` say so. 3 new tests (an uplink near the confirmation left, the node
-      still pairing; unconfirmed uplinks kept, never acknowledged; a keyed join answered early
-      and left late), and the fifth-uplink test moved so that only the room leaves it. Broken on
-      purpose four ways (answering for 1.3 s, never leaving, leaving unconfirmed ones too, no
-      room check), each failed a test. Not tested: (3), as the made-up air never leaves a turn
-      half way, and (4), as the firmware has no tests; both read in the code. A node that
-      confirms in less than 0.9 s could still meet an acknowledgement. `just check` passes after
-      it (2026-12-16). The 900 ms became 1.0 s to 1.4 s in the next step
-- [x] A second review (a fresh agent, the fixed code, 2026-12-16): no collision with the nonce or
-      the confirmation at TOWER's timing (the latest answer over about 245 ms before the
-      confirmation), nothing acknowledged and lost, no secret left. Found: (1) with a lost or
-      wrong confirmation the gateway answered nothing from 900 ms to the wait's end at 1.8 s,
-      longer than a TOWER node's 3 tries (432 to 632 ms from the first to the third), so an
-      uplink could be lost; (2) the made-up air is lenient (a send takes no time, overlapping
-      frames do not collide, the test joiner's nonce comes after 30 ms where TOWER's comes after
-      about 76 ms), so the tests show the rules, not the air; (3) a retry of an uplink kept in a
-      handshake, heard after it, is acknowledged with the downlink flag and no downlink follows,
-      as outside a window and in TOWER; (4) frames left are counted nowhere in `Frames`. Fixed
-      (1): no answers from 1.0 s to 1.4 s after the reveal (`ANSWER_UNTIL_MS`,
-      `ANSWER_AGAIN_MS`), 400 ms, shorter than any 3 tries; a test with a wrong confirmation
-      (the third try gets in), and the limits broken four ways, each failing a test. Also a keyed
-      join is left only when addressed to 0, as `take_in` answers. Not fixed, written here:
-      (2) is the bench's to show (the steps below); (3) is older than T53 and TOWER's own
-      behaviour; (4) needs a field in the north link's `Status` and the agent's, and the frames
-      it misses are unknown nodes' or forged ones in less than 0.5 s per handshake. A fifth
-      uplink in a failed handshake can still be lost (the room stays full to the wait's end).
-      `docs/firmware/radio.md` and `radio-compat.md` say so. `just check` passes after it
-- [x] Committed and pushed, CI green (run 49749562282) (the maintainer said so, 2026-12-16): `9eec3aa`
-- [x] A bench build (`just release`, served to the bench FIBER, as before the first release; the
-      agent writes the north bridge by itself), not a tag: the maintainer's word (2026-12-16) is
-      to tag only after the bench holds. `1.2.2-bench.1` on `fiber-19cb4010` (installed
-      2026-12-16, seen 2026-12-18 with main's north image `0xe8f186c1`; T76)
-- [x] Where the handshake's own time goes, measured on the bench: the north bridge's X25519
-      between the node's nonce and the reveal is the one step in which nothing is heard (the radio
-      stands by between receives, `firmware/north/src/radio.rs`; a node's frame then draws no
-      acknowledgement, and the node sends it again 200 ms or more later); and when the node's
-      confirmation comes after the reveal, on each Core Module the bench has: the stretch without
-      answers, 1.0 s to 1.4 s, rests on TOWER's 1.2 s. 2026-12-18 (T76), node A paired while
-      node B ran TOWER's sniffer, the times by its clock: `JoinReq` 55 B at 0 ms, `JoinResp`
-      71 B at 63 ms (sent about 30 ms after the request), `JoinNonce` 39 B at 108 ms,
-      `JoinReveal` 47 B at 211 ms (about 80 ms after the nonce: the X25519, the stretch in which
-      nothing is heard), `JoinConfirm` 31 B at 1447 ms (about 1.22 s after the reveal, 0.2 s
-      from each edge of the 1.0 s to 1.4 s); then the node's 5 first uplinks, each acknowledged
-      42 ms later, from 0.55 s after its confirmation and within 0.4 s. Node A only; node B's
-      timing not taken (it was the sniffer)
-- [x] On the bench: T27's step again, 40 clicks of one node while the other pairs, none lost
-      (2026-12-18, T76; `hil/tower_bench.py pairing`): 18 pairings, each at its first try, one
-      node clicking every 2 s (6) or 1 s (12). Nothing lost in a window or a handshake: in the
-      11 runs read with the final script every click in a window at the first try and every
-      click in a handshake kept and passed on within 0.1 s of its end. 3 of 360 lost at a click
-      a second, each 0.4 to 1.3 s after the pairing, where the new node sends its 5 first
-      uplinks; the same loss when that node restarts and sends its 4 (1 of 70): two TOWER nodes
-      on air at once (they send without listening), not the gateway's to prevent
-
-- Needs: D30 (2026-11-23).
-- Done when: on the bench a node clicking through another node's pairing loses no event.
-
 ### T32. A ready-made image (M7)
 
 State (2026-11-23): every step done. Left for the "Done when": a first start on a network without
@@ -3687,7 +3561,136 @@ logs: `target/bench/t76-*` on the maintainer's computer.
 - Done when: the levels both ways, the first try of each node and a pairing beside a clicking node
   are measured with the antenna on, and written down with what they mean.
 
+### T53. The north bridge serves other nodes while one pairs (M5)
+
+Done 2026-12-18 (D38). Checked on the bench (T76): 18 pairings at the first try beside a
+clicking node; nothing lost in a window or a handshake; the handshake's times on the air
+(`JoinConfirm` about 1.22 s after the reveal, in the middle of the 1.0 s to 1.4 s without
+answers). The code is `9eec3aa`. What is left, a click lost right after another node pairs, in
+that node's first uplinks, is the air's (D38). Earlier (2026-12-16, night):
+started without the maintainer ("feel free to work on the product while I am afk"), D30 being
+the maintainer's answer already. **Found in the code: the loss is the whole
+window, not only the handshake.** While a window is open, the north bridge's loop calls only
+`Gateway::pair` (`firmware/north/src/main.rs`, `work`), and `pair` opens every frame under
+`JOIN_FRAME_KEY` (`rx_under`): a paired node's data frame does not open, so it is neither
+acknowledged nor passed on, from the window's opening to its end (60 s by default, up to 600 s).
+The bench run fits it: node B's window was open about 6 s (15:17:05 to 15:17:11), node A clicked
+every 2 s, 2 events lost and 1 on a second try. So the first fix needs no measurement: every
+frame heard in the window that is not a join goes the way `recv` takes it. The steps put in that
+order; the measurement stays for the handshake's own waits. Written the same night: the design
+(`docs/firmware/`), the gateway (`crates/tower-air`: `pair` returns `WindowEvent`, uplinks kept
+during the wait for the confirmation come out of `take_held`, none taken in during the short wait
+for the nonce, where an acknowledgement could cover it; a TOWER node tries an uplink 3 times,
+`UPLINK_REPS` in its `firmware/src/taf/node.rs`), 5 new tests and one longer, the old 7
+passing, each new rule shown to fail its test when broken; the north bridge's loop. An
+independent review then found one real fault (an acknowledgement late in a handshake can cover
+the confirmation) and three small ones; all four fixed with 3 more tests. A second review of the
+fixed code found no fault at TOWER's timing, and one gap (with a lost confirmation the 900 ms
+without answers held all 3 tries of an uplink): the gateway now answers again from 1.4 s after
+the reveal, with one more test; `just check` passes (the steps below). Next: the maintainer reads it and says whether to commit; then the bench
+(a release, or a bench build, with this firmware). Committed as `9eec3aa`, CI green (run 49749562282); not run on
+a FIBER. Next: the bench build, when the maintainer is at the bench.
+
+D30: a node's messages must not be lost while another node pairs. On the bench (2026-11-23, T27)
+2 of 40 events of a clicking node were lost during a pairing: the north bridge serves one
+handshake at a time, up to 5 s (`WATCHDOG_US` in `firmware/north/src/main.rs`), and a TOWER node
+gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_REPS` in TOWER's
+`firmware/src/taf/node.rs`, at most `MAX_REPS`; 200 ms each and up to 100 ms of backoff, in its
+`firmware/src/radio/net/mod.rs`).
+
+- [x] Where the loss is: the whole window, read in the code (2026-12-16; the state above)
+- [x] The design, in `docs/firmware/` first (2026-12-16): `radio.md` ("Pairing a node"), the loop
+      in `north.md`, what the agent gets in `north-link.md` (which still said the uplinks wait
+      for the window's end), and `radio-compat.md` ("Where the FIBER's gateway does otherwise,
+      on purpose"). Between handshakes an uplink is passed on at once and what waits for its node
+      sent after it; while a handshake waits for the confirmation up to 4 are acknowledged, kept
+      and passed on at its end, their acknowledgement without the downlink flag, a fifth not
+      acknowledged; while it waits for the nonce none is taken in
+- [x] The gateway (`crates/tower-air`): `pair` returns a node paired, an uplink, or nothing; the
+      uplinks kept during a handshake taken with `take_held`; the frames counted as `recv` counts
+      them. Tests on the made-up air (2026-12-16): an uplink between handshakes (acknowledged,
+      passed on, its downlink after it, the window still open), one during the wait for the
+      confirmation (kept, no flag, the node still pairs, no later), one during the wait for the
+      nonce (left; the node's next try kept), a fifth not acknowledged, a failed handshake that
+      ends the turn for what it kept, and an uplink without the counter's floor (taken in, not
+      acknowledged). Broken on purpose three ways, each failed a test
+- [x] The north bridge's loop (`firmware/north/src/main.rs`): the kept uplinks passed on first,
+      without a delivery after them; an uplink between handshakes as outside a window
+      (`pass_on`). `just check` passes (2026-12-16; `check-host` and `check-north` again after a
+      last change to two comments). The image after it: 63.8 KB of code, 5.7 KB of RAM taken
+      statically (the chip has 256 KB and 64 KB)
+- [x] An independent review (a fresh agent, the code only, 2026-12-16) found: (1) an
+      acknowledgement late in the wait for the confirmation can cover it, and a TOWER node sends
+      its confirmation once (its `Net::join`), so the pairing fails; (2) an unconfirmed frame left
+      is lost for good, as it is never sent again; (3) `handshaking` stays set when a `pair` turn
+      is dropped half way and only `recv` follows; (4) the firmware passes the kept uplinks on
+      before `add_peer`. Fixed (2026-12-16): during a handshake an answer (an acknowledgement, a
+      keyed join's) goes only in the first 900 ms after the reveal (`ANSWER_UNTIL_MS`; TOWER
+      measured 1185 ms for the node's shared secret); outside it, and in the wait for the nonce,
+      only a frame that would draw an answer is left, and an unconfirmed uplink is kept; `recv`
+      clears the flag; the firmware adds the peer first. `docs/firmware/radio.md` and
+      `radio-compat.md` say so. 3 new tests (an uplink near the confirmation left, the node
+      still pairing; unconfirmed uplinks kept, never acknowledged; a keyed join answered early
+      and left late), and the fifth-uplink test moved so that only the room leaves it. Broken on
+      purpose four ways (answering for 1.3 s, never leaving, leaving unconfirmed ones too, no
+      room check), each failed a test. Not tested: (3), as the made-up air never leaves a turn
+      half way, and (4), as the firmware has no tests; both read in the code. A node that
+      confirms in less than 0.9 s could still meet an acknowledgement. `just check` passes after
+      it (2026-12-16). The 900 ms became 1.0 s to 1.4 s in the next step
+- [x] A second review (a fresh agent, the fixed code, 2026-12-16): no collision with the nonce or
+      the confirmation at TOWER's timing (the latest answer over about 245 ms before the
+      confirmation), nothing acknowledged and lost, no secret left. Found: (1) with a lost or
+      wrong confirmation the gateway answered nothing from 900 ms to the wait's end at 1.8 s,
+      longer than a TOWER node's 3 tries (432 to 632 ms from the first to the third), so an
+      uplink could be lost; (2) the made-up air is lenient (a send takes no time, overlapping
+      frames do not collide, the test joiner's nonce comes after 30 ms where TOWER's comes after
+      about 76 ms), so the tests show the rules, not the air; (3) a retry of an uplink kept in a
+      handshake, heard after it, is acknowledged with the downlink flag and no downlink follows,
+      as outside a window and in TOWER; (4) frames left are counted nowhere in `Frames`. Fixed
+      (1): no answers from 1.0 s to 1.4 s after the reveal (`ANSWER_UNTIL_MS`,
+      `ANSWER_AGAIN_MS`), 400 ms, shorter than any 3 tries; a test with a wrong confirmation
+      (the third try gets in), and the limits broken four ways, each failing a test. Also a keyed
+      join is left only when addressed to 0, as `take_in` answers. Not fixed, written here:
+      (2) is the bench's to show (the steps below); (3) is older than T53 and TOWER's own
+      behaviour; (4) needs a field in the north link's `Status` and the agent's, and the frames
+      it misses are unknown nodes' or forged ones in less than 0.5 s per handshake. A fifth
+      uplink in a failed handshake can still be lost (the room stays full to the wait's end).
+      `docs/firmware/radio.md` and `radio-compat.md` say so. `just check` passes after it
+- [x] Committed and pushed, CI green (run 49749562282) (the maintainer said so, 2026-12-16): `9eec3aa`
+- [x] A bench build (`just release`, served to the bench FIBER, as before the first release; the
+      agent writes the north bridge by itself), not a tag: the maintainer's word (2026-12-16) is
+      to tag only after the bench holds. `1.2.2-bench.1` on `fiber-19cb4010` (installed
+      2026-12-16, seen 2026-12-18 with main's north image `0xe8f186c1`; T76)
+- [x] Where the handshake's own time goes, measured on the bench: the north bridge's X25519
+      between the node's nonce and the reveal is the one step in which nothing is heard (the radio
+      stands by between receives, `firmware/north/src/radio.rs`; a node's frame then draws no
+      acknowledgement, and the node sends it again 200 ms or more later); and when the node's
+      confirmation comes after the reveal, on each Core Module the bench has: the stretch without
+      answers, 1.0 s to 1.4 s, rests on TOWER's 1.2 s. 2026-12-18 (T76), node A paired while
+      node B ran TOWER's sniffer, the times by its clock: `JoinReq` 55 B at 0 ms, `JoinResp`
+      71 B at 63 ms (sent about 30 ms after the request), `JoinNonce` 39 B at 108 ms,
+      `JoinReveal` 47 B at 211 ms (about 80 ms after the nonce: the X25519, the stretch in which
+      nothing is heard), `JoinConfirm` 31 B at 1447 ms (about 1.22 s after the reveal, 0.2 s
+      from each edge of the 1.0 s to 1.4 s); then the node's 5 first uplinks, each acknowledged
+      42 ms later, from 0.55 s after its confirmation and within 0.4 s. Node A only; node B's
+      timing not taken (it was the sniffer)
+- [x] On the bench: T27's step again, 40 clicks of one node while the other pairs, none lost
+      (2026-12-18, T76; `hil/tower_bench.py pairing`): 18 pairings, each at its first try, one
+      node clicking every 2 s (6) or 1 s (12). Nothing lost in a window or a handshake: in the
+      11 runs read with the final script every click in a window at the first try and every
+      click in a handshake kept and passed on within 0.1 s of its end. 3 of 360 lost at a click
+      a second, each 0.4 to 1.3 s after the pairing, where the new node sends its 5 first
+      uplinks; the same loss when that node restarts and sends its 4 (1 of 70): two TOWER nodes
+      on air at once (they send without listening), not the gateway's to prevent
+
+- Needs: D30 (2026-11-23).
+- Done when: on the bench a node clicking through another node's pairing loses no event.
+
 ## Decisions ahead
+
+None open.
+
+## Decisions done
 
 - **D38. Does T53's "Done when" hold, with a click lost right after another node pairs?** (T53, T76)
   On the bench (2026-12-18) nothing was lost in a pairing window or a handshake, over 18 pairings.
@@ -3702,8 +3705,7 @@ logs: `target/bench/t76-*` on the maintainer's computer.
      to spread their first uplinks, a change in TOWER, which D1 rules out here.
   **Recommended: 1.** The fix D30 asked for (the window and the handshake) holds on the bench,
   and what is left is not the FIBER's.
-
-## Decisions done
+  **Answered (2026-12-18):** choice 1, T53 is done.
 
 - **D37. Where does Renovate run, and where is its shared configuration?** (T74, after D33) D33
   wants one configuration for GitHub and the private GitLab. Choices:
