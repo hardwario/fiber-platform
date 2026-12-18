@@ -24,7 +24,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
-| M5 | The north bridge | T22 to T27, T47, T53, T68 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
+| M5 | The north bridge | T22 to T27, T47, T53, T68, T76, T77 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
 | M6 | Bluetooth | T28, T29 | A phone puts a FIBER on Wi-Fi |
 | M7 | Documentation and polish | T30 to T33 | A new user gets from the box to a thermometer in a flow with the documentation alone |
 
@@ -678,7 +678,9 @@ each other is the biggest unknown of the plan, so it is answered before anything
       "about a metre" in the documents was a guess, taken out)
 - [ ] The north bridge's transmit power with a calibrated receiver (a spectrum analyser or a
       power meter on its jack through an attenuator): whether the 10 dB are the PA's or the
-      SPIRIT1's RSSI scale
+      SPIRIT1's RSSI scale. 2026-12-18 (T76), another antenna, the same pair both ways at 5 cm:
+      7 to 8 dB; and the FIBER about 20 dB short of a Core Module both ways, which points at
+      what is plugged into the jack first (`docs/bench-checks.md`, check 4)
 - [ ] The receiver's sensitivity against a known signal (the earlier firmware measured a weak
       receiver)
 - [x] The results into `docs/bench-checks.md` and `docs/firmware/radio.md` (2026-11-19)
@@ -907,7 +909,7 @@ makes moving the pin a procedure and not an adventure.
       press (a second try comes 200 ms or more later), the counts without a gap, a `set`, a
       restart of each side; its arithmetic in a `--self-test` that `just check-hil` runs
 - [x] The bench run with the script (2026-11-20): `clicks`, `set`, `restarts`, a short `soak`
-- [ ] A pairing while the other node clicks: its events held up by the handshake arrive late,
+- [x] A pairing while the other node clicks: its events held up by the handshake arrive late,
       none lost (T48's fix 1). Tried 2026-11-23 on the FIBER written with the fixed 1.0.0 image
       (gateway `0x04b900c5`): node A clicked 40 times, one every 2 s, while node B paired
       (15:17:05 to 15:17:11, code 244682): 38 events, counts 12 and 13 never came, one a second
@@ -917,7 +919,9 @@ makes moving the pin a procedure and not an adventure.
       hundred ms apart. D30: fixed in the firmware (T53), then tried again. 2026-12-16: T53 found
       the loss was the whole window, not the handshake alone, and its fix is written (not on a
       FIBER yet). Then both nodes, 20 clicks: all at the first try (0.07
-      and 0.08 s); a `set` to node B both ways
+      and 0.08 s); a `set` to node B both ways. 2026-12-18 with T53's firmware (T76): 18
+      pairings, nothing lost in a window or a handshake; 3 of 360 clicks at one a second lost
+      in the new node's first uplinks right after it pairs, which is the air (T53)
 - [ ] A replay sent on air, if a radio that can send a captured frame turns up
 - [x] The 24-hour run, with what it found. 18 hours at the maintainer's word (2026-11-23: "should
       be enough instead of 24 h"). Started 2026-11-23 at 22:25 on `fiber-dc9cb4a8` (1.0.1,
@@ -963,8 +967,14 @@ makes moving the pin a procedure and not an adventure.
 
 ### T53. The north bridge serves other nodes while one pairs (M5)
 
-State (2026-12-16, night): started without the maintainer ("feel free to work on the product
-while I am afk"), D30 being the maintainer's answer already. **Found in the code: the loss is the whole
+State (2026-12-18): on the bench (T76): nothing lost in a window or a handshake, 18 pairings at
+the first try; 3 of 360 clicks lost right after a pairing, in the new node's first uplinks, which
+is the air (as on a node's restart), not T53's (the steps below). The handshake's own times
+taken on the air (node B as TOWER's sniffer while A paired, then `radio_button` again; both
+nodes paired and clicking after). Every step is ticked; waiting for D38 (does "Done when" hold,
+with the loss right after a pairing being the air's). Earlier (2026-12-16, night):
+started without the maintainer ("feel free to work on the product while I am afk"), D30 being
+the maintainer's answer already. **Found in the code: the loss is the whole
 window, not only the handshake.** While a window is open, the north bridge's loop calls only
 `Gateway::pair` (`firmware/north/src/main.rs`, `work`), and `pair` opens every frame under
 `JOIN_FRAME_KEY` (`rx_under`): a paired node's data frame does not open, so it is neither
@@ -1052,16 +1062,31 @@ gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_R
       uplink in a failed handshake can still be lost (the room stays full to the wait's end).
       `docs/firmware/radio.md` and `radio-compat.md` say so. `just check` passes after it
 - [x] Committed and pushed, CI green (run 49749562282) (the maintainer said so, 2026-12-16): `9eec3aa`
-- [ ] A bench build (`just release`, served to the bench FIBER, as before the first release; the
+- [x] A bench build (`just release`, served to the bench FIBER, as before the first release; the
       agent writes the north bridge by itself), not a tag: the maintainer's word (2026-12-16) is
-      to tag only after the bench holds
-- [ ] Where the handshake's own time goes, measured on the bench: the north bridge's X25519
+      to tag only after the bench holds. `1.2.2-bench.1` on `fiber-19cb4010` (installed
+      2026-12-16, seen 2026-12-18 with main's north image `0xe8f186c1`; T76)
+- [x] Where the handshake's own time goes, measured on the bench: the north bridge's X25519
       between the node's nonce and the reveal is the one step in which nothing is heard (the radio
       stands by between receives, `firmware/north/src/radio.rs`; a node's frame then draws no
       acknowledgement, and the node sends it again 200 ms or more later); and when the node's
       confirmation comes after the reveal, on each Core Module the bench has: the stretch without
-      answers, 1.0 s to 1.4 s, rests on TOWER's 1.2 s
-- [ ] On the bench: T27's step again, 40 clicks of one node while the other pairs, none lost
+      answers, 1.0 s to 1.4 s, rests on TOWER's 1.2 s. 2026-12-18 (T76), node A paired while
+      node B ran TOWER's sniffer, the times by its clock: `JoinReq` 55 B at 0 ms, `JoinResp`
+      71 B at 63 ms (sent about 30 ms after the request), `JoinNonce` 39 B at 108 ms,
+      `JoinReveal` 47 B at 211 ms (about 80 ms after the nonce: the X25519, the stretch in which
+      nothing is heard), `JoinConfirm` 31 B at 1447 ms (about 1.22 s after the reveal, 0.2 s
+      from each edge of the 1.0 s to 1.4 s); then the node's 5 first uplinks, each acknowledged
+      42 ms later, from 0.55 s after its confirmation and within 0.4 s. Node A only; node B's
+      timing not taken (it was the sniffer)
+- [x] On the bench: T27's step again, 40 clicks of one node while the other pairs, none lost
+      (2026-12-18, T76; `hil/tower_bench.py pairing`): 18 pairings, each at its first try, one
+      node clicking every 2 s (6) or 1 s (12). Nothing lost in a window or a handshake: in the
+      11 runs read with the final script every click in a window at the first try and every
+      click in a handshake kept and passed on within 0.1 s of its end. 3 of 360 lost at a click
+      a second, each 0.4 to 1.3 s after the pairing, where the new node sends its 5 first
+      uplinks; the same loss when that node restarts and sends its 4 (1 of 70): two TOWER nodes
+      on air at once (they send without listening), not the gateway's to prevent
 
 - Needs: D30 (2026-11-23).
 - Done when: on the bench a node clicking through another node's pairing loses no event.
@@ -1338,7 +1363,35 @@ the pages. Held on a FIBER (2026-11-19); its tasks, T20 and T21, are done.
 Done when: two TOWER Core Modules at the pinned revision pair with the FIBER, their events arrive
 on MQTT and a `set` reaches them; at least 99 % of frames are acknowledged at the first try;
 replays are refused after a restart of either side; 24 hours pass without a fault. Its tasks, T22
-to T27, T47 and T53, are in progress or done; T68 is ahead.
+to T27, T47, T53 and T76, are in progress or done; T68 and T77 are ahead.
+
+#### T77. Where the FIBER's radio loses 20 dB against a Core Module (M5)
+
+T76 (2026-12-18) measured, with a sub-GHz antenna on the north bridge's jack: a Core Module 5 cm
+from it heard at -63 to -64 dBm and hearing the FIBER's +14 dBm at -69 dBm, while a Core Module
+hears another, several times farther away, at -45 dBm. About 19 dB short receiving and 26 dB
+sending. Unplugging the antenna costs only 10 to 14 dB, and 5 cm and 20 cm read the same. The
+board's path is short and plain (the module's `ANT` through R63, 0 Ω, to JP16; C56 and C57 not
+fitted), so what is plugged into JP16 comes first. Nothing is lost on the bench for it (over 50
+dB in hand there), but in a building 20 dB is several times less range than a Core Module or the
+Radio Dongle gets.
+
+- [ ] What is plugged into JP16, looked at (the maintainer's hands): the lead's and the
+      antenna's connectors (SMA against RP-SMA: a pin must meet a socket, or nothing but the
+      shield connects), the antenna's band (868 MHz), the micro-coax plug pressed fully on
+- [ ] Another antenna known for 868 MHz on the same jack (the RAK5146 card's, for one), and the
+      levels both ways again as in T76 (node B as TOWER's sniffer at 5 cm, node A clicking)
+- [ ] If the 20 dB stay: the module's `ANT` pad and R63 looked at under a microscope, and a
+      second FIBER measured the same way
+- [ ] T22's calibrated measurement on the jack: the north bridge's power at +14 dBm, and its
+      receiver against a known signal (the 7 to 8 dB between sending and receiving)
+- [ ] The result in `docs/bench-checks.md` (check 4) and, if it is the board's, in
+      `docs/hardware.md`
+
+- Needs: the bench, the maintainer's hands; for the calibrated step, a spectrum analyser or a
+  power meter.
+- Done when: the FIBER's link to a Core Module is about as good as a Core Module's at the same
+  distance, or where the 20 dB go is known and written down.
 
 ### M6. Bluetooth
 
@@ -3551,9 +3604,104 @@ board the two voltages read nothing useful, and `power` has to say so.
 - Needs: T14 to T16.
 - Done when: the three lines under "M2" hold on a FIBER.
 
+### T76. The radio with a sub-GHz antenna: the earlier issues on the bench (M5)
+
+Done 2026-12-18; not committed yet. Checked on the bench (`fiber-19cb4010`, a sub-GHz antenna on
+the north bridge's jack, Core Module B at 5 cm and A at 20 cm, both `radio_button` at the pin):
+the levels both ways, the first try of each node (100 clicks each, all at the first try, on a
+bench build of `main`), and pairings beside a clicking node (18, nothing lost in a window or a
+handshake), with what they mean. What it found: **the FIBER is about 20 dB short of a Core
+Module both ways** (T77), and **a click right after another node pairs can be lost on the air**,
+in that node's first uplinks (D38). Not checked: the Radio Dongle at 50 cm was never used (it is
+a gateway with nodes of its own); the distance between the two Core Modules was not measured.
+
+Started 2026-12-16 at the maintainer's word ("I just connected a sub-gigahertz antenna to the
+FIBER radio ... debug the radio-sensitive issues we had previously, run radio tests, and ensure
+that you see the expected numbers"). The issues from before: about 80 dB lost between the radios
+at 15 to 20 cm (T22, `docs/bench-checks.md` check 4); the north bridge's sending 10 dB short of
+its receiving on the same pair; node A at the first try 96.6 % in the 9-hour run, under M5's 99 %
+(T27); a node's events lost while another pairs (T53). On 2026-12-16: both nodes paired (A code
+625952, B 458287); the levels at the FIBER with the antenna on, off for a minute and on again;
+the first click run read 53 % and 34 % at the first try, wrongly (`tower_bench.py` matched about
+half the events, which come a few hundredths of a second before `tower exec` answers, to the
+click before; fixed with `EARLY`); the run again stopped after 60 clicks a node, when the Mac
+left the bench (its USB tree, then its Wi-Fi). The bench build was installed meanwhile. The
+logs: `target/bench/t76-*` on the maintainer's computer.
+
+- [x] Both nodes paired with `fiber-19cb4010` (2026-12-16); B at 5 cm, A at 20 cm (the maintainer;
+      the levels could not tell)
+- [x] The levels (2026-12-18): each node's uplinks as the FIBER hears them; the FIBER's
+      acknowledgements as a TOWER radio hears them; against the 80 dB and the 10 dB gap of
+      before. The listener: node B itself (5 cm), flashed with TOWER's `radio_beacon` sniffer
+      (`role-gateway`, built at the pin) while A clicked 40 times, then `radio_button` again
+      (built at the pin; still paired, as a flash leaves the data EEPROM; its clicks arrive).
+      All 40 uplinks and their 40 acknowledgements heard, the acknowledgement 41 ms after the
+      uplink. At B's spot: A's uplinks at -45 dBm (-44 to -45), the FIBER's +14 dBm at -69 dBm
+      (all 40); from that spot B reaches the FIBER at -63 to -64 dBm. So between the FIBER and a
+      Core Module 5 cm from its antenna: about 75 dB lost receiving (+12 dBm to -63.5) and 83
+      dB sending (+14 to -69), while Core Module to Core Module, roughly 15 to 25 cm apart (not
+      measured), loses 57 dB. The FIBER is about 19 dB short receiving and 26 dB short sending
+      against a Core Module several times farther away; sending is still 7 to 8 dB short of
+      receiving (10 dB in November). Other frames on the channel: 3, at -88 to -98 dBm. The
+      board's path is short (the module's `ANT` through R63, 0 Ω, to JP16, a Molex
+      `73412-0110`; C56 and C57 not fitted): what is plugged into JP16 (the lead, the antenna,
+      their connectors) is the first suspect, not the software
+- [x] The first try: `hil/tower_bench.py clicks`, 100 clicks of each node. On 1.1.2 (2026-12-16)
+      60 each before the Mac lost its USB: B 96.7 %, A 100 %. On the bench build (2026-12-18,
+      one click every 3 s, the nodes in turn): 200 clicks, 200 events, all at the first try,
+      both nodes 100 % (M5 asks 99 %)
+- [x] The bench build of `main` installed (2026-12-16 15:20; seen 2026-12-18: the installer
+      ended with 0, `1.2.2-bench.1` current, north `0xe8f186c1` and south `0xeb1af730` "the one
+      carried", gateway `0x6e6f292c` and both nodes kept, the ports as before)
+- [x] T53 on the bench: a pairing while the other node clicks (T27's step), no event lost:
+      `tower_bench.py pairing fiber@10.0.0.195 <A's port> <B's port>`; the clicks again.
+      2026-12-18, 5 runs (3 with A clicking and B pairing, 2 the other way round, a click every
+      2 s, the window 12.3 s): every pairing done, 150 clicks and 150 events, 149 at the first
+      try; the 25 clicks in an open window all at the first try (on 1.1.2, 2 of 40 lost,
+      2026-11-23); the one late click 2.5 s after a window. But the clicks kept one phase, the
+      nearest 1.7 s before the window's end, probably just before the request to join: the
+      handshake itself not hit yet. Then a click every 1 s and the join moved by 0.2 s a run
+      (`--wait`), 6 runs (`target/bench/t76-pairing-3.log`): every pairing done; 2 of A's 180
+      events lost (counts 196 and 226), each the click about 0.5 s after the window's end, just
+      before or in B's first uplinks (5 confirmed ones, 0.6 to 1.4 s after it pairs); the
+      agent's uplink count for A has no gap, so they never reached the agent. The same without a
+      pairing: A clicking every 1 s while B restarts every 10 s (B sends 4 uplinks in 0.24 s at
+      its start), 70 clicks, 1 lost (count 324), on B's third burst, which lost 2 of its own 4:
+      two TOWER nodes on air at once (TOWER's `Duty` access sends without listening; three tries
+      200 ms apart plus 0 to 99 ms), which no gateway can undo, TOWER's own neither. Not T53's.
+      The script read those runs wrong too: a click kept through a handshake comes about 1.2 s
+      late, and with a click a second it was taken for the next click's; fixed (matched by the
+      node's count, gaps read in the order sent, by the frame counter; self-test cases). The 6
+      runs again with the fix (`t76-pairing-4.log`): each had 1 or 2 clicks in the handshake
+      (0.2 to 1.3 s before its end), all kept and passed on within 0.1 s of its end; 1 lost
+      (count 536), 1.3 s after the window, in B's first uplinks again. Over the 12 runs at 1 s:
+      360 clicks, 3 lost, all 0.4 to 1.3 s after a pairing. Done (2026-12-18): in the window
+      and in the handshake nothing is lost; what is left is TOWER's air (above)
+- [x] What the numbers say, in `docs/bench-checks.md` (check 4) and in T22, T27 and T53
+      (2026-12-18); also `docs/firmware/radio.md` ("Pairing a node": run on a FIBER, and the
+      loss right after a pairing); `hil/tower_bench.py` (an event matched to its click by the
+      node's count, `pairing`, self-test cases); the 20 dB to T77, the loss right after a
+      pairing to D38
+
+- Needs: the bench (the maintainer, 2026-12-16).
+- Done when: the levels both ways, the first try of each node and a pairing beside a clicking node
+  are measured with the antenna on, and written down with what they mean.
+
 ## Decisions ahead
 
-None open.
+- **D38. Does T53's "Done when" hold, with a click lost right after another node pairs?** (T53, T76)
+  On the bench (2026-12-18) nothing was lost in a pairing window or a handshake, over 18 pairings.
+  But at a click a second, 3 of 360 clicks were lost 0.4 to 1.3 s after a pairing: right after it
+  pairs, a TOWER node sends 5 confirmed uplinks, from about 0.6 s to at most 1.4 s after it pairs,
+  and a click of another node then meets them on the air. The same happens when that node restarts
+  (1 of 70, B's own frames lost too): TOWER's nodes send without listening first. At a click every
+  2 s, 0 of 150. Choices:
+  1. Yes: T53 is done. The loss is two nodes on air at once, which no gateway can prevent
+     (TOWER's own neither); `docs/firmware/radio.md` says so.
+  2. No: T53 stays open until the loss is gone. That needs TOWER's nodes to listen first or
+     to spread their first uplinks, a change in TOWER, which D1 rules out here.
+  **Recommended: 1.** The fix D30 asked for (the window and the handshake) holds on the bench,
+  and what is left is not the FIBER's.
 
 ## Decisions done
 

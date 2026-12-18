@@ -91,8 +91,9 @@ run on a FIBER yet.
 How a node gets its key, as TOWER's gateway does it (`firmware/src/radio/net/pairing.rs` at the
 pinned revision), written again in `crates/tower-air` (`gateway::pairing`, T47). The handshake,
 the key schedule, the tags and the code are `tower_net::handshake`'s; who may be answered is
-`tower_net::pairing`'s. Tested on the computer against a node made up from the same kernels; not
-run on a FIBER yet.
+`tower_net::pairing`'s. Tested on the computer against a node made up from the same kernels, and
+run on a FIBER with TOWER's Core Modules (`radio_button` at the pinned revision) since 2026-11-20
+(T27); on 2026-12-18 18 pairings in a row, each at its first try (T76).
 
 **Over the air** (the agent opens a window, 60 s by default): an X25519 key agreement with a
 commitment round, the numeric comparison of Bluetooth LE Secure Connections.
@@ -141,10 +142,18 @@ commitment round, the numeric comparison of Bluetooth LE Secure Connections.
     an uplink is acknowledged.
   - **A second request to join** during a handshake is not answered.
 
-  Tested on the computer; not run on a FIBER yet. A node that confirms in less than 1.1 s or
-  more than 1.4 s after the reveal could meet an acknowledgement; TOWER's Core Module takes
-  1.2 s. A fifth uplink in a handshake whose confirmation never comes can be lost: the 4 kept
-  ones fill the room to the wait's end (1.8 s after the reveal).
+  Run on a FIBER (2026-12-18, T76, `hil/tower_bench.py pairing`): one Core Module clicking every 2 s
+  (6 windows) or every 1 s (12 windows) while the other paired. In the 11 runs read with the final
+  script, every click in a window came at the first try, and every click in a handshake (1 or 2 a
+  run) was kept and passed on within 0.1 s of its end; none was lost in a window or a handshake.
+  What is left is the air: right after it pairs, a TOWER node sends 5 confirmed uplinks, from about
+  0.6 s to at most 1.4 s after it pairs, and a click of another node then can be lost (3 of 360 at a
+  click a second, each 0.4 to 1.3 s after the pairing), as when that node restarts and sends its 4
+  (1 of 70). TOWER's nodes send without listening first, so two on air at once lose their frames, at
+  any gateway. A node that confirms in less than 1.1 s or more than 1.4 s after the reveal could
+  meet an acknowledgement; TOWER's Core Module takes 1.2 s. A fifth uplink in a handshake whose
+  confirmation never comes can be lost: the 4 kept ones fill the room to the wait's end (1.8 s after
+  the reveal).
 
 **A node whose key the gateway holds already** (added by the agent: provisioned by cable, or
 moved from another gateway) joins under that key, at any time, without a window: a `JoinReq`
@@ -194,6 +203,11 @@ Good to know:
   north bridge and one Core Module, the north bridge's +14 dBm loses 95 dB, the Core Module's
   +12 dBm or so 85 dB. Whether the 10 dB are the PA's or the SPIRIT1's RSSI scale needs a
   calibrated receiver; see [`../bench-checks.md`](../bench-checks.md), check 4.
+- **But against a Core Module's own link the FIBER is about 20 dB short** (2026-12-18, another
+  antenna, T76): a Core Module 5 cm from the FIBER's antenna is heard 19 dB worse, and hears the
+  FIBER 26 dB worse, than a Core Module several times farther away hears the other; sending is
+  7 to 8 dB short of receiving. Where the 20 dB go is not known yet (T77): what is plugged into
+  `JP16` comes first.
 - **No frequency correction:** this radio does not follow the sender's offset. The receive filter
   has to pass both crystals' error: TOWER's own receiver uses about 216 kHz. Between the north
   bridge (a TCXO) and one Core Module the SPIRIT1's `AFC_CORR` read -4 to 0, a small offset.

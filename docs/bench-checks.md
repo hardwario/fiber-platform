@@ -205,10 +205,11 @@ sends at about +12 dBm (its `firmware/src/radio/config.rs`).
 | the north bridge, +14 dBm | Core Module A, 20 cm | -81 dBm | 95 dB |
 | the north bridge, +10 dBm | Core Module A, 20 cm | -84 dBm | 94 dB |
 
-- **The receiver is fine:** the same frames reach the north bridge 17 to 19 dB below a Core Module
-  at half the distance, which is about what twice the distance costs this close to the antennas
-  (both within half a wavelength, 17 cm, where the field falls faster than in the open). Its
-  readings are trustworthy: the noise floor reads what thermal noise gives (above).
+- **The receiver is fine** (as read in November; the next section finds the FIBER about 20 dB short
+  of a Core Module both ways): the same frames reach the north bridge 17 to 19 dB below a Core
+  Module at half the distance, which is about what twice the distance costs this close to the
+  antennas (both within half a wavelength, 17 cm, where the field falls faster than in the open).
+  Its readings are trustworthy: the noise floor reads what thermal noise gives (above).
 - **The RF switch is right, tried:** frames at +10 dBm through each of the 8 states of PC3, PC4
   and PC5 (the spike's switch sweep, 6 rounds): only PC4 high with PC5 low gets them out, -84
   dBm with PC3 high or low; with PC4 low and PC5 high (ST's state for the high-power PA) one of
@@ -221,6 +222,35 @@ sends at about +12 dBm (its `firmware/src/radio/config.rs`).
   and what a Core Module really sends. Settling it needs a calibrated receiver: a spectrum
   analyser or a power meter on the north bridge's jack through an attenuator. The two Core
   Modules differ too: B reaches the north bridge 6 dB stronger than A.
+
+**With a sub-GHz antenna** (2026-12-16 and 2026-12-18, T76): the second unit
+(`fiber-19cb4010`), another antenna on the north bridge's jack, put on on 2026-12-16; Core Module
+B 5 cm from it and Core Module A 20 cm (the maintainer), both running TOWER's `radio_button` at
+the pinned revision and paired with the FIBER; release 1.1.2, then a bench build of `main`. The
+FIBER's readings are each uplink's, from the agent; the other way, B was flashed with TOWER's
+`radio_beacon` sniffer for 40 of A's clicks, then with `radio_button` again.
+
+| From | To | Received | Lost on the way |
+|---|---|---|---|
+| Core Module B, 5 cm | the north bridge | -59 to -64 dBm | about 74 dB |
+| Core Module A, 20 cm | the north bridge | -60 to -64 dBm | about 74 dB |
+| the north bridge, +14 dBm | B's place, 5 cm (the sniffer) | -69 dBm (40 of 40) | 83 dB |
+| Core Module A | B's place (the sniffer), roughly 15 to 25 cm (not measured) | -44 to -45 dBm (40 of 40) | 57 dB |
+
+- **The antenna is in the path, and counts for little:** unplugged for a minute, B read -74 to
+  -76 dBm and A -70 to -71; plugged back, -61 to -63. 10 to 14 dB.
+- **The distance does not show:** 5 cm and 20 cm read the same.
+- **The FIBER is about 20 dB short of a Core Module:** a Core Module 5 cm from its antenna is
+  heard 19 dB worse, and hears it 26 dB worse, than a Core Module several times farther away
+  hears the other. Sending is still 7 to 8 dB short of receiving (10 dB in November), with the
+  same open question of the two chips' RSSI scales.
+- **The board's path is plain:** the module's `ANT` pin through R63 (0 Ω) to JP16 (a Molex
+  `73412-0110`); the matching pad's C56 and C57 are not fitted (the schematic, FIBER-R2 rev 2.1).
+  Not checked: the lead from JP16 to the antenna, the antenna's connector and its band. Those
+  come first; then a calibrated measurement on the jack.
+- **What it costs now:** nothing on the bench (at -60 dBm the receiver has over 50 dB in hand;
+  every click arrived). In a building, 20 dB is several times less range than a Core Module or
+  the Radio Dongle gets.
 
 Not done yet: the error rates at -60, -90, -100 and -105 dBm (they need attenuators), more than
 one Core Module, and the frequency offset in Hz.
