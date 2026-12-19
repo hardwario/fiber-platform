@@ -35,6 +35,51 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T29. Wi-Fi from the phone (M6)
+
+State (2026-12-19): built from the HARDWARIO Manager side, now that T28 is agreed, on the branch
+`t29-bluetooth` as a pull request for the maintainer to read (not straight on `main`). The host
+gates pass (fmt, clippy, the tests, rustdoc, the FIBER's musl build); `cargo audit`, the
+container tests and ansible-lint are left to CI. Not tried on a FIBER, nor with a phone: no bench
+on that side, so the BlueZ and NetworkManager halves have run against nothing real yet. The
+polkit rule is for the agent's user, `fiber-agent`: the agent is what talks to NetworkManager (the
+step said the user `fiber`, FIBER Setup's login). The menu item reads *Set up from phone*: the
+longer name does not fit the LCD's line.
+
+- [x] The profile without BlueZ, tested: the pieces (cut and joined), the window (D35), the
+      five requests and their codes (D36), over a made-up Bluetooth and a made-up Wi-Fi
+      (`agent/src/agent/phone/`)
+- [x] BlueZ through `zbus`: the GATT service (`info` read; `rpc_rx` and `rpc_tx` only on a link
+      paired with LE Secure Connections and the passkey: BlueZ's `secure-write` and
+      `secure-notify`), the advertisement (`ServiceUUIDs` and `LocalName`, nothing else, so
+      that BlueZ puts the name in the scan response), the pairing agent (`DisplayOnly`, the
+      passkey to the LCD), pairable only while the window is open, one phone at a time, the
+      bond of the last phone kept and the others removed (D34), *Forget the phone*
+- [x] Wi-Fi through NetworkManager with `zbus`: the scan (one entry per SSID, the strongest
+      access point's `signal`, the strongest `security`, hidden networks left out), the
+      connection (`wrong_password`, `no_such_network`, `no_address`), the state
+- [x] The agent's loop and the front panel: *Set up from the phone* and *Forget the phone* in
+      the menu, the window over the pages with the time left and then the passkey; stored
+      pictures (`docs/front-panel.md`)
+- [x] The `agent` role: `fiber-agent` in the group `bluetooth` (BlueZ's D-Bus policy),
+      Bluetooth unblocked, `bluetoothd` started with a file of ours,
+      `/etc/fiber/bluetooth.conf` (`[GATT] Client = false`; `ControllerMode = le`, so that no
+      classic connection is taken while the FIBER does not advertise), passed by a drop-in
+      `bluetooth.service.d/fiber.conf` (`ExecStart=` emptied, then
+      `/usr/libexec/bluetooth/bluetoothd -f /etc/fiber/bluetooth.conf`); a polkit rule that
+      lets `fiber-agent` scan and connect Wi-Fi; all of it on the footprint list and taken out
+      by `disable`. Each only where the package is there: the converge test's container has
+      no BlueZ
+- [x] The documents: `docs/ble.md` (built, not tried), `docs/front-panel.md`,
+      `docs/provisioning.md`, `docs/architecture.md`, and the bench's questions in
+      `docs/bench-checks.md` (check 7)
+- [ ] FIBER Setup shows its choice "set Wi-Fi later from your phone" again (T12; not in this
+      repository)
+- [ ] On the bench with a phone (Android and an iPhone): the questions in `docs/bench-checks.md`
+
+- Needs: T21 (done), T28 (done).
+- Done when: the two lines under "M6" hold.
+
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
 State (2026-12-13): started at the maintainer's word ("we should improve the platform to make it
@@ -498,65 +543,6 @@ cannot be used: the driver puts it on one master only, the master of the first D
 - Needs: T7, T17.
 - Done when: a DS18B20 shows up on `fiber/thermometers/...` and in the starter flow; plugging a
   probe in and out, and a shorted port, behave.
-
-### T28. The Bluetooth profile, written first (M6)
-
-State (2026-12-16, night): **the app's review is in,** as GitHub issue 4 (2026-12-09, from the
-HARDWARIO Manager side; not seen here until now). It accepts the profile provided three findings
-go in: BlueZ's own GATT client off (an iPhone is asked for the passkey as soon as it connects),
-the name in the scan response (the UUID and the name do not fit in 31 bytes), and bonds (an
-iPhone cannot forget one the FIBER dropped). Three proposals besides: the window counted from the
-last request, error codes beside the sentences, one entry per network in `wifi.scan`. Taken up in
-the night without the maintainer ("feel free to work on the product while I am afk"): each claim
-checked against BlueZ 5.82, the version Raspberry Pi OS trixie has (`5.82-1.1+rpt2` from
-Raspberry Pi's archive, 2026-12-16); findings 1 and 2 go in as they are; finding 3 and the three
-proposals are choices for the maintainer. No answer on the issue yet: that is the maintainer's.
-Done in the night: the checks, findings 1 and 2 and proposal C in `docs/ble.md` and T29, D34 to
-D36 written. The maintainer answered D34 to D36 on 2026-12-16, each with choice 1 (the bond of
-the last phone kept; 5 minutes without a request, 30 minutes at most; a `code` beside `error` on
-MQTT and Bluetooth). Written the same day: `docs/ble.md` after them, the codes in
-`docs/mqtt-api.md` (the agent's side is T75), *Forget the phone* in `docs/front-panel.md`. Next:
-none on our side: committed as `493c2d5`, CI green (run 49749562282), and the answer is on issue 4 (posted
-2026-12-16, read by the maintainer first). Next: the app's side says on the issue whether it agrees.
-State (2026-11-22): the draft of `docs/ble.md` is written. The maintainer had a merge request
-made to HARDWARIO Manager that speaks it (T52, `apps/manager!515`); its review is the app's
-answer. The FIBER's side (T29) is not built before they agree. Settled for the draft: the requests and answers are the same JSON as on MQTT; a message
-goes in pieces of one header byte each (first, last, a number modulo 64), at most 4 KB; `info`
-can be read without pairing, so the app can list FIBERs; bonds are not kept.
-
-A new, small profile (D3), agreed with the people who make the app before any code.
-
-- [x] `docs/ble.md`: one service with three characteristics, `info` (read), `rpc_rx` (write)
-      and `rpc_tx` (notify). They carry the agent's requests, and only these: `device.info`,
-      `setup.state`, `wifi.scan`, `wifi.connect`, `net.status`
-- [x] Who may talk: pairing with a passkey that the FIBER shows on its LCD; the two request
-      characteristics only on a link paired that way; advertising and pairing open only after a
-      button on the FIBER was pressed
-- [x] What happens if phones pair unreliably: the same code used in a key exchange of our own,
-      above Bluetooth's (the plan only; designed if the bench needs it)
-- [x] The review (issue 4): each claim checked in BlueZ 5.82's source (the tag `5.82`) and in
-      Raspberry Pi's package (2026-12-16). Finding 1 holds: `gatt_client_init` in `src/device.c`
-      skips the client for a connection the phone opened when `[GATT] Client` is false (also
-      when `ReverseServiceDiscovery` is), as the review says of 5.86. Finding 2 holds: 3 + 18 + 16
-      bytes, and `LocalName` goes into the scan response (`generate_scan_rsp` in
-      `src/advertising.c`) unless a secondary PHY is set. Found on the way: `bluetoothd -f FILE`
-      reads FILE in place of `main.conf`, and Raspberry Pi's `bluetooth.service` starts
-      `/usr/libexec/bluetooth/bluetoothd` with no drop-in from any of its packages
-- [x] Finding 1, BlueZ's GATT client off: into T29's checklist (a file of ours passed with `-f`
-      by a drop-in, the package's `main.conf` left alone) and into `docs/ble.md`
-- [x] Finding 2: `docs/ble.md` says the advertisement carries the UUID, the scan response the
-      name; T29's checklist names the two properties
-- [x] Proposal C (one entry per network in `wifi.scan`, hidden ones left out) taken in
-      `docs/ble.md` and T29, as plainly right; the maintainer may still say no
-- [x] Finding 3 and proposals A and B as decisions D34, D35 and D36, each with the choice
-      recommended; `docs/ble.md` lists them under "Not decided here"
-- [x] `docs/ble.md` and T29 after the answers (2026-12-16): the bond of the last phone, the
-      window from the last request with 30 minutes at most, `code` beside `error` (T75 for MQTT)
-- [x] An answer on issue 4, read by the maintainer and posted (2026-12-16,
-      `issuecomment-7763947790`): every finding and proposal, and what the profile says now
-- [ ] Agreed with the HARDWARIO Manager app
-
-- Done when: the app's side has said yes to the document.
 
 ### T52. The Bluetooth profile in HARDWARIO Manager: a merge request (M6)
 
@@ -1272,37 +1258,6 @@ Radio Dongle gets.
 Done when: a phone with the updated HARDWARIO Manager puts a FIBER on Wi-Fi, and a wrong passkey
 is refused.
 
-#### T29. Wi-Fi from the phone
-
-- [ ] The GATT service, the advertisement and the pairing agent through BlueZ, with `zbus`. The
-      advertisement: `ServiceUUIDs` and `LocalName`, nothing else, so that BlueZ puts the name in
-      the scan response (T28's review; read in BlueZ 5.82's `src/advertising.c`)
-- [ ] Wi-Fi through NetworkManager: scan, connect, the state; a polkit rule that lets the user
-      `fiber` do that. The scan gives one entry per SSID (the strongest access point's `signal`,
-      the strongest `security`), hidden networks left out
-- [ ] The `agent` role: Bluetooth unblocked, and `bluetoothd` started the way the service needs.
-      BlueZ's GATT client off for a phone that connects (`[GATT] Client = false`, T28's review:
-      an iPhone is asked for the passkey at once otherwise). Not in the package's
-      `/etc/bluetooth/main.conf` (a conffile; every line of it a comment in `5.82-1.1+rpt2`): a
-      file of ours, `/etc/fiber/bluetooth.conf`, passed by a drop-in
-      `bluetooth.service.d/fiber.conf` (`ExecStart=` emptied, then
-      `/usr/libexec/bluetooth/bluetoothd -f /etc/fiber/bluetooth.conf`); `bluetoothd` reads only
-      the file `-f` names. First check that nothing else sets its `ExecStart` on the image
-      (`systemctl cat bluetooth`; no Raspberry Pi package of 2026-12-16 does). Both on the
-      footprint list. Consider `ControllerMode = le` in the same file: with classic Bluetooth on,
-      the FIBER takes connections (page scan) also while it does not advertise
-- [ ] Bonds, the window and the error codes as D34, D35 and D36 answered (2026-12-16, choice 1
-      each; written in `docs/ble.md`): the bond of the last phone kept, one at most; 5 minutes
-      without a request once paired, 30 at most from the press; a `code` beside every `error`
-      (the agent's side of it is T75)
-- [ ] The LCD: the passkey page, the time left, and "Set up from the phone" and "Forget the
-      phone" in the menu (`docs/front-panel.md`)
-- [ ] FIBER Setup shows its choice "set Wi-Fi later from your phone" again (T12)
-- [ ] Tests with D-Bus made up; on the bench with a phone
-
-- Needs: T21, T28.
-- Done when: the two lines under "M6" hold.
-
 ### M7. Documentation and polish
 
 Done when: a new user gets from the box to a thermometer in a Node-RED flow with the
@@ -1320,6 +1275,69 @@ clusters, signed commands); Yocto images; firmware updates over the air for radi
 revision 1.3 (D9); TLS or a broker inside the agent (D19); a full-screen terminal interface.
 
 ## Tasks done
+
+### T28. The Bluetooth profile, written first (M6)
+
+Done 2026-12-16: the app's side said yes on issue 4 the same day the answer was posted (seen
+here 2026-12-19). T29 builds the FIBER's side.
+
+State (2026-12-16, night): **the app's review is in,** as GitHub issue 4 (2026-12-09, from the
+HARDWARIO Manager side; not seen here until now). It accepts the profile provided three findings
+go in: BlueZ's own GATT client off (an iPhone is asked for the passkey as soon as it connects),
+the name in the scan response (the UUID and the name do not fit in 31 bytes), and bonds (an
+iPhone cannot forget one the FIBER dropped). Three proposals besides: the window counted from the
+last request, error codes beside the sentences, one entry per network in `wifi.scan`. Taken up in
+the night without the maintainer ("feel free to work on the product while I am afk"): each claim
+checked against BlueZ 5.82, the version Raspberry Pi OS trixie has (`5.82-1.1+rpt2` from
+Raspberry Pi's archive, 2026-12-16); findings 1 and 2 go in as they are; finding 3 and the three
+proposals are choices for the maintainer. No answer on the issue yet: that is the maintainer's.
+Done in the night: the checks, findings 1 and 2 and proposal C in `docs/ble.md` and T29, D34 to
+D36 written. The maintainer answered D34 to D36 on 2026-12-16, each with choice 1 (the bond of
+the last phone kept; 5 minutes without a request, 30 minutes at most; a `code` beside `error` on
+MQTT and Bluetooth). Written the same day: `docs/ble.md` after them, the codes in
+`docs/mqtt-api.md` (the agent's side is T75), *Forget the phone* in `docs/front-panel.md`. Next:
+none on our side: committed as `493c2d5`, CI green (run 49749562282), and the answer is on issue 4 (posted
+2026-12-16, read by the maintainer first). Next: the app's side says on the issue whether it agrees.
+State (2026-11-22): the draft of `docs/ble.md` is written. The maintainer had a merge request
+made to HARDWARIO Manager that speaks it (T52, `apps/manager!515`); its review is the app's
+answer. The FIBER's side (T29) is not built before they agree. Settled for the draft: the requests and answers are the same JSON as on MQTT; a message
+goes in pieces of one header byte each (first, last, a number modulo 64), at most 4 KB; `info`
+can be read without pairing, so the app can list FIBERs; bonds are not kept.
+
+A new, small profile (D3), agreed with the people who make the app before any code.
+
+- [x] `docs/ble.md`: one service with three characteristics, `info` (read), `rpc_rx` (write)
+      and `rpc_tx` (notify). They carry the agent's requests, and only these: `device.info`,
+      `setup.state`, `wifi.scan`, `wifi.connect`, `net.status`
+- [x] Who may talk: pairing with a passkey that the FIBER shows on its LCD; the two request
+      characteristics only on a link paired that way; advertising and pairing open only after a
+      button on the FIBER was pressed
+- [x] What happens if phones pair unreliably: the same code used in a key exchange of our own,
+      above Bluetooth's (the plan only; designed if the bench needs it)
+- [x] The review (issue 4): each claim checked in BlueZ 5.82's source (the tag `5.82`) and in
+      Raspberry Pi's package (2026-12-16). Finding 1 holds: `gatt_client_init` in `src/device.c`
+      skips the client for a connection the phone opened when `[GATT] Client` is false (also
+      when `ReverseServiceDiscovery` is), as the review says of 5.86. Finding 2 holds: 3 + 18 + 16
+      bytes, and `LocalName` goes into the scan response (`generate_scan_rsp` in
+      `src/advertising.c`) unless a secondary PHY is set. Found on the way: `bluetoothd -f FILE`
+      reads FILE in place of `main.conf`, and Raspberry Pi's `bluetooth.service` starts
+      `/usr/libexec/bluetooth/bluetoothd` with no drop-in from any of its packages
+- [x] Finding 1, BlueZ's GATT client off: into T29's checklist (a file of ours passed with `-f`
+      by a drop-in, the package's `main.conf` left alone) and into `docs/ble.md`
+- [x] Finding 2: `docs/ble.md` says the advertisement carries the UUID, the scan response the
+      name; T29's checklist names the two properties
+- [x] Proposal C (one entry per network in `wifi.scan`, hidden ones left out) taken in
+      `docs/ble.md` and T29, as plainly right; the maintainer may still say no
+- [x] Finding 3 and proposals A and B as decisions D34, D35 and D36, each with the choice
+      recommended; `docs/ble.md` lists them under "Not decided here"
+- [x] `docs/ble.md` and T29 after the answers (2026-12-16): the bond of the last phone, the
+      window from the last request with 30 minutes at most, `code` beside `error` (T75 for MQTT)
+- [x] An answer on issue 4, read by the maintainer and posted (2026-12-16,
+      `issuecomment-7763947790`): every finding and proposal, and what the profile says now
+- [x] Agreed with the HARDWARIO Manager app: "Agreed, app is ready for this version." on issue 4
+      (2026-12-16); the app follows `493c2d5` (codes matched, the bond kept)
+
+- Done when: the app's side has said yes to the document.
 
 ### T1. Foundations (M0)
 

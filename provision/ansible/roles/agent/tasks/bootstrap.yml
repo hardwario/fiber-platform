@@ -3,6 +3,28 @@
 - name: A changed unit or user takes effect first
   ansible.builtin.meta: flush_handlers
 
+# BlueZ does not unblock the radio itself, and the agent may not (it has no capabilities).
+- name: Whether Bluetooth is blocked
+  ansible.builtin.command:
+    argv: [rfkill, list, bluetooth]
+  register: agent_rfkill
+  changed_when: false
+  failed_when: false
+  when: agent_bluez.stat.exists
+
+- name: Bluetooth unblocked
+  ansible.builtin.command:
+    argv: [rfkill, unblock, bluetooth]
+  changed_when: true
+  when: agent_bluez.stat.exists and 'Soft blocked: yes' in (agent_rfkill.stdout | default(''))
+
+- name: BlueZ restarted on its new settings
+  ansible.builtin.systemd_service:
+    name: bluetooth
+    state: restarted
+    daemon_reload: true
+  when: agent_bluez_conf is changed or agent_bluez_unit is changed
+
 - name: The agent runs
   ansible.builtin.systemd_service:
     name: fiber-agent

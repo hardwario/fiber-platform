@@ -75,6 +75,9 @@ pub fn agent(paths: &Paths) -> Result<ExitCode> {
             zone: super::zone::Zone::new(paths.under("/etc/localtime")),
         });
         agent.radio = radio(paths);
+        // Set up from the phone (T29): BlueZ and NetworkManager on the system bus. Without them
+        // the rest goes on, and the menu says so when it is chosen.
+        agent.phone = Some(super::phone::spawn(identity(paths), paths.platform_status()));
         // Held while the agent runs, so that a command run by hand keeps off the port.
         let _north_lock = match fiber_flasher::PortLock::take(&paths.lock_dir(), board::NORTH_BRIDGE_UART) {
             Ok(lock) => Some(lock),

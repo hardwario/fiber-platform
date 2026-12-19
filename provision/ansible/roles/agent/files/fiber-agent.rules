@@ -1,0 +1,11 @@
+// Written by the FIBER platform (the agent role): the agent may scan for Wi-Fi, join a network
+// and keep its connection, for setting up from the phone (docs/ble.md). Nothing else.
+polkit.addRule(function (action, subject) {
+    if (subject.user === "fiber-agent" && (
+        action.id === "org.freedesktop.NetworkManager.wifi.scan" ||
+        action.id === "org.freedesktop.NetworkManager.network-control" ||
+        action.id === "org.freedesktop.NetworkManager.settings.modify.system" ||
+        action.id === "org.freedesktop.NetworkManager.enable-disable-wifi")) {
+        return polkit.Result.YES;
+    }
+});
