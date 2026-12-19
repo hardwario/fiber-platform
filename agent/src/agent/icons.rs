@@ -35,6 +35,22 @@ pub static RADIO: Image = Image::new(
     ],
 );
 
+/// A phone, its button at the bottom: setting up from the phone (T29).
+pub static PHONE: Image = Image::new(
+    8,
+    8,
+    &[
+        0b0111_1100,
+        0b0100_0100,
+        0b0100_0100,
+        0b0100_0100,
+        0b0100_0100,
+        0b0111_1100,
+        0b0110_1100,
+        0b0111_1100,
+    ],
+);
+
 /// A list with a mark on each line: the components.
 pub static COMPONENTS: Image = Image::new(
     8,

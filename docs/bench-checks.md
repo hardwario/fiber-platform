@@ -1,11 +1,11 @@
 # Bench checks
 
-Six questions that documents cannot answer. Each takes minutes on a real FIBER and each removes a
+Seven questions that documents cannot answer. Each takes minutes on a real FIBER and each removes a
 risk from the plan, so they come before the work that depends on them (`TASKS.md`: T2 for checks
-1 to 3 and 6, T22 for check 4, T3 for check 5).
+1 to 3 and 6, T22 for check 4, T3 for check 5, T29 for check 7).
 
 **Status: checks 5 (2026-11-17), 1 and 2 (2026-11-19) and 3 (2026-12-14) are answered; checks 4
-and 6 in part (2026-11-19 to 21, 2026-12-12). Check 1 on one unit only.** Fill in the result and
+and 6 in part (2026-11-19 to 21, 2026-12-12). Check 1 on one unit only. Check 7 is open.** Fill in the result and
 the date as they are answered.
 
 What is needed: a FIBER-R2 rev 2.1 reachable over SSH, written by FIBER Setup with the FIBER
@@ -403,3 +403,20 @@ More that the bench showed (2026-11-19), with the platform installed:
   firmware, read through an strace of the agent: the reference 1512 to 1516 on PoE and on
   battery, so a supply of 3.30 V; on PoE the input 12.07 V and the cell 3.25 V, charging; on
   battery the cell 3.17 V and the input 0.03 V. Not checked with a meter.
+
+## 7. Does setting up from the phone work?
+
+The Bluetooth profile ([`ble.md`](ble.md)) with HARDWARIO Manager, on a FIBER with the platform
+applied, and with an Android phone and an iPhone. Jumper JP1's *Bluetooth disable* must be open
+([`hardware.md`](hardware.md)).
+
+| What | How | Result |
+|---|---|---|
+| BlueZ on the FIBER's settings | `systemctl cat bluetooth` shows the drop-in; `bluetoothctl show` says `Powered: yes`, `Pairable: no`; `rfkill list bluetooth` not blocked | |
+| The agent on the system bus | `journalctl -u fiber-agent` has no line starting `Bluetooth:`; *Set up from phone* shows "Phone setup" and 5:00 | |
+| The advertisement | the phone's scanner sees the service's UUID and the name only while the window is open | |
+| Pairing | the passkey on the LCD, typed on the phone; `info` read before it, `rpc_rx` refused before it | |
+| One phone at a time | a second phone connects and is dropped | |
+| The requests | the five, from the app; `wifi.connect` with a wrong password answers `wrong_password`, and leaves no connection in `nmcli connection` | |
+| The window | 5:00 again after each request; a press closes it and drops the link; 30 minutes at most | |
+| The bond | the same phone comes back without the passkey; *Forget the phone* removes it (`bluetoothctl devices Paired`) | |

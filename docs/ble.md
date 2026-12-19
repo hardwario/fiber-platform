@@ -7,7 +7,8 @@ else is MQTT ([`mqtt-api.md`](mqtt-api.md)).
 **Status: a draft (T28), reviewed by the people who make HARDWARIO Manager** (GitHub issue 4,
 2026-12-09). Their three findings and three proposals are in this page: two findings and one
 proposal as they made them, the rest as the maintainer decided (D34, D35, D36, 2026-12-16).
-Nothing is built on it until both sides agree (D3). Not tried with a phone.
+Both sides agreed (D3, 2026-12-16), and the FIBER's side is built (T29, "On the FIBER" below).
+Not tried with a phone, nor on a FIBER.
 
 ## What it is for
 
@@ -90,7 +91,7 @@ password is not kept anywhere but in NetworkManager's own connection, readable b
 ## Who may talk
 
 - **Nothing without a press on the FIBER.** The FIBER advertises, and takes a connection, only
-  after *Set up from the phone* in its menu (T21). The display says so, and shows the time left.
+  after *Set up from phone* in its menu (T21). The display says so, and shows the time left.
 - **How long** (D35): 5 minutes from the press until a phone has paired (connecting and reading
   `info` do not count). Once paired, 5 minutes without a request on `rpc_rx`; a request counts
   until its answer is sent, and the display's count starts at 5:00 again with each one. At most
@@ -110,13 +111,38 @@ password is not kept anywhere but in NetworkManager's own connection, readable b
   3 and the UUID 18, which leaves 10, and the name needs 16. The app scans actively, so it gets
   both without connecting. With BlueZ's `LEAdvertisement1`: `ServiceUUIDs` and `LocalName`,
   nothing else (BlueZ 5.82 puts `LocalName` into the scan response).
-- **When the time is up,** or when the menu closes it, advertising stops and an open link is
-  dropped.
+- **When the time is up,** or when a press on the FIBER closes it, advertising stops, the FIBER
+  is no longer pairable, and an open link is dropped.
 - **The bond of the last phone is kept** (D34), one at most: the same phone comes back without
   the passkey, but still only after a press. The next phone that pairs replaces it, and *Forget
   the phone* in the menu removes it. An iPhone whose bond was replaced so, or whose FIBER was
   written again by FIBER Setup, needs *Settings, Bluetooth, Forget This Device* before it pairs
   again: iOS gives an app no way to remove a bond.
+
+## On the FIBER
+
+The agent does it all, as the user `fiber-agent` ([`architecture.md`](architecture.md), "The
+agent"), in `agent/src/agent/phone/`: a task of its own beside the agent's loop, which it tells
+what the display shows. Over the system bus with `zbus`, nothing else:
+
+- **BlueZ** gets the service as a GATT application, the advertisement (registered only while the
+  window is open), and a pairing agent with the capability `DisplayOnly`, whose `DisplayPasskey`
+  puts the six digits on the display and which refuses every other way to pair. The
+  characteristics' flags are BlueZ's: `read` for `info`, `secure-write` for `rpc_rx`,
+  `secure-notify` for `rpc_tx`, so BlueZ itself refuses a link that has not paired with LE Secure
+  Connections. The adapter is pairable only while the window is open. A connection while another
+  phone is connected, or outside the window, is dropped.
+- **BlueZ's settings** are the FIBER's own (`/etc/fiber/bluetooth.conf`, read by `bluetoothd`
+  through a drop-in): `[GATT] Client = false` and `ControllerMode = le`
+  ([`provisioning.md`](provisioning.md), "The agent").
+- **NetworkManager** scans, joins and reports, by the polkit rule the `agent` role writes. A
+  connection to a network replaces any saved one of the same SSID, so that a new password counts,
+  and is deleted again when it fails. The reason NetworkManager gives for a failure becomes the
+  `code`: no secrets or a failed handshake `wrong_password`, no DHCP lease `no_address`, an SSID
+  not found `no_such_network`. `signal` is NetworkManager's strength in percent turned back into
+  dBm, so it is only as fine as the percent.
+- **Without Bluetooth** (no adapter, BlueZ not running) the rest of the agent goes on, and *Set up
+  from the phone* says why on the display for 10 s.
 
 ## If phones pair badly
 
@@ -128,6 +154,6 @@ and is not designed here.
 
 ## Not decided here
 
-- Whether *Set up from the phone* is also offered without a press when a FIBER has no network at
+- Whether *Set up from phone* is also offered without a press when a FIBER has no network at
   all after its first start.
 - What the app shows when `setup.state` is `partly` or `failed`.

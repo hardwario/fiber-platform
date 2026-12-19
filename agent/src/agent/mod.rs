@@ -21,6 +21,7 @@ pub mod link;
 pub mod mqtt;
 pub mod north;
 pub mod notify;
+pub mod phone;
 pub mod power;
 pub mod radio;
 pub mod requests;

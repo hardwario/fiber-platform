@@ -66,9 +66,10 @@ row, and turns the page as the button goes down, not when it comes up.
 - **Restart** asks first ("No" is the first choice), then restarts the FIBER. The agent has no
   right to do that itself: it writes `/run/fiber-agent/restart`, and `fiber-restart.path` has
   the system restart (D23).
-- **Set up from the phone** comes with the Bluetooth profile (T29, [`ble.md`](ble.md)).
-- **Forget the phone** removes the bond of the phone that paired last (D34); it comes with
-  *Set up from the phone* (T29).
+- **Set up from phone** opens the window for HARDWARIO Manager on a phone (T29,
+  [`ble.md`](ble.md)): the FIBER advertises and may be paired until the window closes.
+- **Forget the phone** asks first ("No" is the first choice), then removes the bond of the phone
+  that paired last (D34).
 
 ## Over the pages
 
@@ -77,6 +78,12 @@ row, and turns the page as the button goes down, not when it comes up.
 - **A pairing window** (from the menu, MQTT or `fiber radio pair`) shows "Pairing", the seconds
   left in big digits, and a word to put the node into pairing mode. Any press closes the window,
   and does nothing else.
+- **The window for a phone** shows "Phone setup" and the time left in big digits (5:00 until a
+  phone pairs, and again from 5:00 after each request; [`ble.md`](ble.md), "Who may talk"), and
+  a word to open HARDWARIO Manager, or that a phone is connected. While a phone pairs it shows
+  "Passkey" and the six digits to type on the phone, and lights the backlight. Any press closes
+  the window, and does nothing else. Without Bluetooth it says "No Bluetooth" and why, for 10 s or
+  until a press.
 - **A node that paired** shows "Paired", its address, and the six-digit code in big digits, to
   compare with the code the node shows (`radio/pairing` has it too). It lights the backlight, and
   stays for 60 s or until a press, which does nothing else.

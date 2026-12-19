@@ -22,15 +22,23 @@ const RADIO_PAGE: usize = 4;
 const ABOUT: u16 = 1;
 const RESTART: u16 = 2;
 const PAIR: u16 = 3;
+const PHONE: u16 = 4;
+const FORGET: u16 = 5;
 
 static RESTART_MENU: Menu = Menu::new(
     "Restart the FIBER?",
     &[Item::back("No"), Item::action("Yes, restart", RESTART)],
 );
+static FORGET_MENU: Menu = Menu::new(
+    "Forget the phone?",
+    &[Item::back("No"), Item::action("Yes, forget it", FORGET)],
+);
 static MENU: Menu = Menu::new(
     "Menu",
     &[
         Item::action("Pair a node", PAIR),
+        Item::action("Set up from phone", PHONE),
+        Item::submenu("Forget the phone", &FORGET_MENU),
         Item::action("About", ABOUT),
         Item::submenu("Restart", &RESTART_MENU),
         Item::back("Back"),
@@ -43,6 +51,24 @@ pub enum Ask {
     Restart,
     /// Open a pairing window (T26).
     Pair,
+    /// Open the window for a phone (T29).
+    Phone,
+    /// Remove the bond of the phone that paired last (D34).
+    ForgetPhone,
+}
+
+/// What the window for a phone shows over the pages (T29, `docs/ble.md`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum PhoneFacts {
+    /// The window is open: the seconds left, the passkey while a phone pairs, and whether a phone
+    /// is connected.
+    Open {
+        left: u64,
+        passkey: Option<u32>,
+        connected: bool,
+    },
+    /// The window could not open: why.
+    Failed(String),
 }
 
 /// What the radio's page and the pairing overlays show (T26).
@@ -88,6 +114,8 @@ pub struct Facts {
     pub versions: Vec<(&'static str, String)>,
     /// The radio; none without one.
     pub radio: Option<RadioFacts>,
+    /// The window for a phone, while it is open or just failed to.
+    pub phone: Option<PhoneFacts>,
 }
 
 /// What the screen shows under the overlays.
@@ -137,6 +165,15 @@ impl Screen {
                         // The window shows over the pages; the radio's page is under it.
                         self.view = View::Page(RADIO_PAGE);
                         return Some(Ask::Pair);
+                    }
+                    Some(Outcome::Action(PHONE)) => {
+                        // The window shows over the pages.
+                        self.view = View::Page(0);
+                        return Some(Ask::Phone);
+                    }
+                    Some(Outcome::Action(FORGET)) => {
+                        self.view = View::Page(0);
+                        return Some(Ask::ForgetPhone);
                     }
                     Some(Outcome::Action(RESTART)) => {
                         self.view = View::Restarting;
@@ -453,8 +490,43 @@ fn draw_paired(node: u32, sas: u32) -> Picture {
     picture
 }
 
-/// The picture: an apply that runs, else a node that paired, a pairing window, a client's message,
-/// else the view.
+/// The window for a phone: the time left until a phone pairs, then the passkey to type, then the
+/// time left again; or why it did not open.
+fn draw_phone(phone: &PhoneFacts) -> Picture {
+    let mut picture = Picture::new();
+    let mut canvas = picture.canvas();
+    match phone {
+        PhoneFacts::Open {
+            passkey: Some(passkey),
+            ..
+        } => {
+            title(&mut canvas, &icons::PHONE, "Passkey", None);
+            canvas.text(1, 20, &format!("{passkey:06}"), &BIG);
+            canvas.text(1, 52, "Type it on the phone.", &STYLE);
+        }
+        PhoneFacts::Open { left, connected, .. } => {
+            title(&mut canvas, &icons::PHONE, "Phone setup", None);
+            canvas.text(1, 15, &format!("{}:{:02}", left / 60, left % 60), &BIG);
+            if *connected {
+                canvas.text(1, 41, "A phone is connected.", &STYLE);
+                canvas.text(1, 52, "A press ends it.", &STYLE);
+            } else {
+                canvas.text(1, 41, "Open HARDWARIO", &STYLE);
+                canvas.text(1, 52, "Manager on the phone.", &STYLE);
+            }
+        }
+        PhoneFacts::Failed(why) => {
+            title(&mut canvas, &icons::PHONE, "Phone setup", None);
+            canvas.text(1, 16, "No Bluetooth.", &MEDIUM);
+            let why: String = why.chars().take(25).collect();
+            canvas.text(1, 40, &why, &SMALL);
+        }
+    }
+    picture
+}
+
+/// The picture: an apply that runs, else a node that paired, a pairing window, the window for a
+/// phone, a client's message, else the view.
 pub fn draw(screen: &mut Screen, facts: &Facts) -> Picture {
     if let Some((component, step, steps)) = &facts.apply {
         let mut picture = Picture::new();
@@ -478,6 +550,9 @@ pub fn draw(screen: &mut Screen, facts: &Facts) -> Picture {
         if let Some(left) = radio.pairing {
             return draw_pairing(left);
         }
+    }
+    if let Some(phone) = &facts.phone {
+        return draw_phone(phone);
     }
     if let Some(message) = &facts.message {
         return draw_message(message);
@@ -612,6 +687,7 @@ mod tests {
                 pairing: None,
                 paired: None,
             }),
+            phone: None,
         }
     }
 
@@ -678,6 +754,39 @@ mod tests {
             ..radio.clone()
         });
         same_as_stored("paired", &draw(&mut screen, &facts));
+        // The window for a phone, over a message, under the radio's windows.
+        facts.radio = Some(radio.clone());
+        for (name, phone) in [
+            (
+                "phone-waiting",
+                PhoneFacts::Open {
+                    left: 297,
+                    passkey: None,
+                    connected: false,
+                },
+            ),
+            (
+                "phone-passkey",
+                PhoneFacts::Open {
+                    left: 251,
+                    passkey: Some(42_195),
+                    connected: true,
+                },
+            ),
+            (
+                "phone-connected",
+                PhoneFacts::Open {
+                    left: 1_790,
+                    passkey: None,
+                    connected: true,
+                },
+            ),
+            ("phone-failed", PhoneFacts::Failed("no Bluetooth adapter".into())),
+        ] {
+            facts.phone = Some(phone);
+            same_as_stored(name, &draw(&mut screen, &facts));
+        }
+        facts.phone = None;
         facts.apply = Some(("node-red".into(), 4, 6));
         same_as_stored("applying", &draw(&mut screen, &facts));
         // The radio's page without the north bridge, and without a radio.
@@ -722,24 +831,44 @@ mod tests {
         same_as_stored("menu", &draw(&mut screen, &facts()));
         assert_eq!(screen.press(click(ENTER)), Some(Ask::Pair));
         assert!(matches!(screen.view, View::Page(RADIO_PAGE)));
-        // About, and back to the pages.
+        // Set up from the phone: the window shows over the first page.
         screen.press(click(ENTER));
         screen.press(down(DOWN));
+        assert_eq!(screen.press(click(ENTER)), Some(Ask::Phone));
+        assert!(matches!(screen.view, View::Page(0)));
+        // Forget the phone asks first: "No" is the first choice.
+        screen.press(click(ENTER));
+        screen.press(down(DOWN));
+        screen.press(down(DOWN));
+        assert_eq!(screen.press(click(ENTER)), None);
+        same_as_stored("menu-forget", &draw(&mut screen, &facts()));
+        assert_eq!(screen.press(click(ENTER)), None);
+        assert!(matches!(screen.view, View::Menu(_)));
+        screen.press(click(ENTER));
+        screen.press(down(DOWN));
+        assert_eq!(screen.press(click(ENTER)), Some(Ask::ForgetPhone));
+        assert!(matches!(screen.view, View::Page(0)));
+        // About, and back to the pages.
+        screen.press(click(ENTER));
+        for _ in 0..3 {
+            screen.press(down(DOWN));
+        }
         screen.press(click(ENTER));
         assert!(matches!(screen.view, View::About));
         same_as_stored("about", &draw(&mut screen, &facts()));
         screen.press(click(UP));
         assert!(matches!(screen.view, View::Menu(_)));
-        screen.press(down(DOWN));
-        screen.press(down(DOWN));
-        screen.press(down(DOWN));
+        for _ in 0..5 {
+            screen.press(down(DOWN));
+        }
         assert_eq!(screen.press(click(ENTER)), None);
         assert!(matches!(screen.view, View::Page(0)));
 
         // Restart asks first: "No" is the first choice, "Yes, restart" the second.
         screen.press(click(ENTER));
-        screen.press(down(DOWN));
-        screen.press(down(DOWN));
+        for _ in 0..4 {
+            screen.press(down(DOWN));
+        }
         assert_eq!(screen.press(click(ENTER)), None);
         same_as_stored("menu-restart", &draw(&mut screen, &facts()));
         assert_eq!(screen.press(click(ENTER)), None);

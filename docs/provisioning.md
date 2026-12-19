@@ -353,6 +353,18 @@ The `agent` role runs `fiber agent` ([`cli.md`](cli.md)) as a service:
 - **A restart from the front panel's menu** (D23): the agent writes `/run/fiber-agent/restart`,
   in a directory only it may write to, and `fiber-restart.path` starts `fiber-restart.service`,
   which restarts the FIBER as root. The agent itself keeps no right to.
+- **Set up from the phone** (T29, [`ble.md`](ble.md)), each part only where its package is
+  (Raspberry Pi OS has both; the converge test's container neither):
+  - with BlueZ: `fiber-agent` in the group `bluetooth`, whom BlueZ's D-Bus policy lets in;
+    `/etc/fiber/bluetooth.conf` (`ControllerMode = le`, `[GATT] Client = false`), which
+    `bluetoothd` reads instead of `/etc/bluetooth/main.conf` through the drop-in
+    `bluetooth.service.d/fiber.conf` (BlueZ has no directory of drop-ins of its own); Bluetooth
+    unblocked with `rfkill` if it was blocked, as BlueZ does not do it and the agent may not; and
+    BlueZ restarted when its settings changed;
+  - with polkit: `/etc/polkit-1/rules.d/fiber-agent.rules`, which lets `fiber-agent` scan for
+    Wi-Fi, join a network and keep its connection in NetworkManager, nothing else.
+  Turned off, both stay, as the agent's settings do (the ready-made image turns each component
+  off right after installing it); an uninstall removes them (the footprint list).
 - **`/etc/fiber/agent.toml`** is written once, with every setting at its default in a comment,
   and never again: the agent needs no settings, and the owner's changes stay.
 - **A new program is started:** after an update or a rollback the role restarts the agent when

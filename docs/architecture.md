@@ -2,8 +2,8 @@
 
 How the pieces of the FIBER platform fit together, and why they are cut this way.
 
-**Status:** built as this page has it, but for Bluetooth, and run on a FIBER on the bench
-(2026-11-19 to 21); `TASKS.md` has the milestones, what is done and what was seen on a FIBER. The
+**Status:** built as this page has it, and run on a FIBER on the bench (2026-11-19 to 21) but
+for Bluetooth (built in T29, not tried on a FIBER); `TASKS.md` has the milestones, what is done and what was seen on a FIBER. The
 decisions behind it are numbered there (D1, D2, ...).
 
 ## The pieces
@@ -78,8 +78,8 @@ down.
   so everything the command line can do, a Node-RED flow can do too, flashing included. The
   exceptions: `fiber doctor` only reads what Linux shows of the hardware, and `fiber firmware
   chip` talks to a bootloader directly and needs the agent stopped.
-- **Privileges.** The user `fiber-agent`, in the serial, GPIO, I2C and SPI groups (Bluetooth comes
-  with M6), under `fiber-agent.service`: no capabilities, the system read-only, only the board's
+- **Privileges.** The user `fiber-agent`, in the serial, GPIO, I2C, SPI and Bluetooth groups,
+  allowed by polkit to scan for Wi-Fi and join a network (T29, [`ble.md`](ble.md)), under `fiber-agent.service`: no capabilities, the system read-only, only the board's
   device classes, and a watchdog its loop feeds ([`provisioning.md`](provisioning.md), "The
   agent"). No TLS and no broker inside the agent: it requires the local Mosquitto.
 
