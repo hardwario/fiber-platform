@@ -55,7 +55,7 @@
   when: agent_bluez.stat.exists
 
 # BlueZ reads one settings file, named on its command line; it has no directory of drop-ins.
-- name: bluetoothd started on the FIBER's settings
+- name: BlueZ started on the FIBER's settings
   ansible.builtin.copy:
     content: |
       # Written by the FIBER platform (the agent role): BlueZ on the settings of the Bluetooth

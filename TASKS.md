@@ -67,8 +67,9 @@ longer name does not fit the LCD's line.
       classic connection is taken while the FIBER does not advertise), passed by a drop-in
       `bluetooth.service.d/fiber.conf` (`ExecStart=` emptied, then
       `/usr/libexec/bluetooth/bluetoothd -f /etc/fiber/bluetooth.conf`); a polkit rule that
-      lets `fiber-agent` scan and connect Wi-Fi; all of it on the footprint list and taken out
-      by `disable`. Each only where the package is there: the converge test's container has
+      lets `fiber-agent` scan and connect Wi-Fi; all of it on the footprint list. Not taken
+      out by `disable`: the ready-made image runs `disable` right after `install`, and a turned
+      off component keeps its settings; an uninstall removes them. Each only where the package is there: the converge test's container has
       no BlueZ
 - [x] The documents: `docs/ble.md` (built, not tried), `docs/front-panel.md`,
       `docs/provisioning.md`, `docs/architecture.md`, and the bench's questions in

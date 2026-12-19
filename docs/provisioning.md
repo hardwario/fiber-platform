@@ -363,7 +363,8 @@ The `agent` role runs `fiber agent` ([`cli.md`](cli.md)) as a service:
     BlueZ restarted when its settings changed;
   - with polkit: `/etc/polkit-1/rules.d/fiber-agent.rules`, which lets `fiber-agent` scan for
     Wi-Fi, join a network and keep its connection in NetworkManager, nothing else.
-  Turned off, the drop-in and the rule are removed and BlueZ runs on its own settings again.
+  Turned off, both stay, as the agent's settings do (the ready-made image turns each component
+  off right after installing it); an uninstall removes them (the footprint list).
 - **`/etc/fiber/agent.toml`** is written once, with every setting at its default in a comment,
   and never again: the agent needs no settings, and the owner's changes stay.
 - **A new program is started:** after an update or a rollback the role restarts the agent when
