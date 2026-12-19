@@ -3480,7 +3480,7 @@ board the two voltages read nothing useful, and `power` has to say so.
 
 ### T76. The radio with a sub-GHz antenna: the earlier issues on the bench (M5)
 
-Done 2026-12-18; not committed yet. Checked on the bench (`fiber-19cb4010`, a sub-GHz antenna on
+Done 2026-12-18, commit `3ae4fe7`, CI green (run 50281422085). Checked on the bench (`fiber-19cb4010`, a sub-GHz antenna on
 the north bridge's jack, Core Module B at 5 cm and A at 20 cm, both `radio_button` at the pin):
 the levels both ways, the first try of each node (100 clicks each, all at the first try, on a
 bench build of `main`), and pairings beside a clicking node (18, nothing lost in a window or a
@@ -3563,7 +3563,8 @@ logs: `target/bench/t76-*` on the maintainer's computer.
 
 ### T53. The north bridge serves other nodes while one pairs (M5)
 
-Done 2026-12-18 (D38). Checked on the bench (T76): 18 pairings at the first try beside a
+Done 2026-12-18 (D38), commit `27ccc93`, the bench's numbers in `3ae4fe7`, CI green (run
+50281422085). Checked on the bench (T76): 18 pairings at the first try beside a
 clicking node; nothing lost in a window or a handshake; the handshake's times on the air
 (`JoinConfirm` about 1.22 s after the reveal, in the middle of the 1.0 s to 1.4 s without
 answers). The code is `9eec3aa`. What is left, a click lost right after another node pairs, in
