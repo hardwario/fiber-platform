@@ -16,7 +16,9 @@
   ansible.builtin.command:
     argv: [rfkill, unblock, bluetooth]
   changed_when: true
-  when: agent_bluez.stat.exists and 'Soft blocked: yes' in (agent_rfkill.stdout | default(''))
+  when:
+    - agent_bluez.stat.exists
+    - "'Soft blocked: yes' in (agent_rfkill.stdout | default(''))"
 
 - name: BlueZ restarted on its new settings
   ansible.builtin.systemd_service:
