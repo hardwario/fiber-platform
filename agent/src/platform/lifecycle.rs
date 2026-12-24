@@ -180,8 +180,9 @@ pub fn rollback(paths: &Paths) -> Result<ExitCode> {
             .unwrap_or_default()
     };
     println!(
-        "Current release: {} (previous: {}). The fiber program, the roles and the units are those of {} \
-         again; packages from other sources and data are not put back.",
+        "Current release: {} (previous: {}). The fiber program, the roles, the units and the versions \
+         they pin (Node-RED, its dashboard, the concentrator daemon) are those of {} again; what apt \
+         installed and the data stay as they are.",
         name(&previous),
         name(&current),
         name(&previous)

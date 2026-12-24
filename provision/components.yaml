@@ -51,8 +51,10 @@ components:
     services: [nodered]
     ports:
       - { port: 1880, listen: network }
-    # Node.js 37 MB (231 MB installed), Node-RED 43 MB (123 MB), the dashboard 35 MB (136 MB).
-    size: { download: 115, installed: 490 }
+    # Node.js 37 MB (231 MB installed), Node-RED 43 MB (132 MB), the dashboard 35 MB (136 MB).
+    # Node-RED's 132 MB are 5.0.12's, in a container (2026-12-24); 5.0.10 had 123 MB there and on
+    # the FIBER.
+    size: { download: 115, installed: 499 }
   chirpstack:
     title: ChirpStack
     about: A LoRaWAN network server for gateways on the network, and the gateway when a RAK5146 card is in the mini-PCIe slot.

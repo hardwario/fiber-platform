@@ -440,9 +440,11 @@ GitHub's release page, over HTTPS. Its exit status is the installer's (0, 10, 20
 
 ### `fiber platform rollback`
 
-Goes back to the release before (`previous`), and applies. It brings back our program, our roles
-and our units; it does not put packages from other sources or data back, and says so. The two
-releases change places, so a second rollback goes forward again. Exit status: the apply's.
+Goes back to the release before (`previous`), and applies. It brings back our program, our roles,
+our units and the versions they pin: Node-RED and its dashboard, which need the internet for it, and
+the concentrator daemon. What apt installed (Node.js, ChirpStack, Mosquitto) and the data stay as
+they are, and it says so. The two releases change places, so a second rollback goes forward again.
+Exit status: the apply's.
 
 ### `fiber platform uninstall --yes`
 

@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3, T74 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -1044,6 +1044,73 @@ Radio Dongle gets.
   power meter.
 - Done when: the FIBER's link to a Core Module is about as good as a Core Module's at the same
   distance, or where the 20 dB go is known and written down.
+
+### T79. The components' versions of 2026-12-24, and a review of the roles that install them (M1)
+
+State (2026-12-24): started at the maintainer's word ("review the code and update components").
+Written: the three versions, the role, the converge test's checks, the rollback's
+text, the documents. Every part of `just check`, `just lint-ansible` and `just check-converge` pass.
+Tried in a container (below). Committed and pushed on 2026-12-24 at the maintainer's word; its CI run
+is to be looked at. Waits for a FIBER with the card.
+
+What is newest on 2026-12-24, beside what `provision/ansible/versions.yml` pins:
+
+- **Node-RED:** 5.0.10 pinned, 5.0.12 newest (2026-12-18). 5.0.11 closes many holes (prototype
+  pollution, symlinks out of a project, the login's rate limit, the editor's origin check).
+- **The dashboard:** 1.34.1 pinned, 1.41.0 newest (2026-12-18). By the rule it was picked with (the
+  newest that is at least 14 days old): 1.39.0 (2026-12-07).
+- **The concentrator daemon:** 4.7.1 pinned, 4.7.2 newest (2026-12-11): it now counts the preamble
+  in a downlink's time on the air. Its build changed too: is the program still static?
+- **Nothing to move:** Node.js 24 (still an LTS; the package source gives 24.24.0), ChirpStack 4
+  (4.20.2) and the Gateway Bridge (4.1.2): only the major is pinned; Mosquitto and Ansible are
+  Debian's.
+
+Found in the review: when the daemon's version or settings change, nothing restarts a daemon that
+runs, so a FIBER with a RAK5146 card stays on the old one until its next start. And the converge
+test's update goes between two releases with the same versions, so a component moved by an update
+was never tried. The pins have not moved since 1.0.0, so the next release is the first that moves a
+component on a FIBER. A rollback said that packages from other sources are not put back, but the
+roles install the version their release pins, so Node-RED and its dashboard do go back.
+
+Tried on 2026-12-24 in the converge test's image, by hand, with the published 1.2.1 (Mosquitto,
+Node-RED, ChirpStack), the examples' flows deployed into it, and a made-up card (udev on a `tty9`,
+stand-ins for the daemon and the forwarder):
+
+- **The update** (`fiber platform update`): "node-red: up, 5 changes", "chirpstack: up, 4 changes".
+  Node-RED 5.0.12 and the dashboard 1.39.0 run, with the same 41 nodes, `settings.js` and login;
+  ChirpStack's key and secret the same. A second apply changes nothing, also after the new Node-RED
+  wrote `flows.json` itself (0600 now, 0644 before).
+- **The daemon:** the old one stopped, the new one started 1 s later, the forwarder 3 s after that,
+  when the socket was there; no early start. With the new task taken out, the unit changed and the
+  old daemon ran on.
+- **The rollback** to 1.2.1: Node-RED 5.0.10 and the dashboard 1.34.1 again; forward again: the new
+  ones. With the network gone the rollback ends with 20 ("node-red: failed: non-zero return code",
+  which does not say why), Node-RED runs on as 5.0.12, and the apply tries again by
+  itself: with the network back it ended with 5.0.10.
+- **Left as it is:** the roles of 1.2.1 do not have the fix, so after a rollback to 1.2.1 the newer
+  daemon runs until the next start.
+
+- [x] The three versions in `versions.yml`, the dashboard's integrity and the daemon's sha256 from
+      the files themselves (2026-12-24; both daemons are static and run in a bare Debian)
+- [x] The `chirpstack` role: a daemon that runs is stopped and started again when its version or its
+      settings change, the forwarder after it as at the start (T72) (2026-12-24, with a made-up card)
+- [x] The converge test reads the versions from `versions.yml` in place of a copy of its own, and
+      checks Node-RED's too
+- [x] `just lint-ansible` and `just check-converge` (2026-12-24, every step; run before the
+      rollback's text and the size in `components.yaml` changed, which the host's tests cover)
+- [x] By hand in the converge test's container: the published 1.2.1 with Mosquitto, Node-RED and
+      ChirpStack, then an update to this one: the new versions run, the flows and the login stay, a
+      second apply changes nothing; the daemon's restart with a made-up card
+- [x] In the same container a rollback, and what `fiber platform rollback`, `docs/cli.md` and
+      `docs/provisioning.md` say about it
+- [x] `docs/provisioning.md` ("Sources"); the size in `components.yaml`: Node-RED 5.0.12 takes
+      132 MB installed, 5.0.10 took 123 (a clean install of each in a container; 123 also on a FIBER
+      in T12), so the component goes from 490 to 499 MB; the dashboard and the downloads as before
+- [ ] On a FIBER with a RAK5146 card: the update, the card's gateway back, an uplink and a downlink
+
+- Needs: a FIBER with the card for the last step.
+- Done when: a FIBER on 1.2.1 updated to these versions has every component up, its flows and its
+  login as before, and the card's gateway running on the new daemon.
 
 ### T32. A ready-made image (M7)
 

@@ -87,13 +87,18 @@ version] | rollback | uninstall`. The ones that exist are described in [`cli.md`
   installer. The new release is unpacked beside the old one and `current` moves only on success.
   It finds the releases where GitHub serves their files (`releases/latest/download/`,
   `releases/download/v<version>/`); `FIBER_RELEASES_URL` points elsewhere, for the tests.
-- `rollback` restores our binary, roles and units. It does not downgrade third-party packages.
+- `rollback` restores our binary, roles and units, and with them the versions the roles pin
+  (`versions.yml`): Node-RED and its dashboard from npm, and the concentrator daemon. It leaves what
+  apt installed, and the data. Without the internet Node-RED stays on the newer version and runs on,
+  and the apply tries again by itself.
 - `uninstall` turns every component off and removes the platform's files; data stays.
 - All three are tested in the converge test: an update to a test release
   (`release.py --version`; the program in it still says its own version), a rollback, an update
-  to the current release (nothing happens), and an uninstall. On a FIBER: updates by the
-  installer to two newer releases (2026-11-19); not `fiber platform update`, rollback and
-  uninstall.
+  to the current release (nothing happens), and an uninstall. The test release pins the same
+  versions, so a component that moves was tried by hand in the same container (2026-12-24): the
+  published 1.2.1, updated to Node-RED 5.0.12 and its dashboard 1.39.0, then rolled back. The flows,
+  the settings and the logins stayed. On a FIBER: updates by the installer to two newer releases
+  (2026-11-19); not `fiber platform update`, rollback and uninstall.
 
 ### How an apply runs
 
@@ -295,7 +300,10 @@ gateway for a RAK5146 USB card in the mini-PCIe slot:
   sha256) goes to `/opt/fiber/concentratord/<version>/`, with `/etc/fiber/concentratord.toml`
   (`rak_5146`, `USB`, `/dev/rak5146`, its sockets in `/run/fiber-concentratord/`) and our own
   `fiber-concentratord.service`, bound to the card's device. Over USB the daemon sets up no reset
-  line; its default for SPI would be GPIO17, the buzzer (read in its source, v4.7.1).
+  line; its default for SPI would be GPIO17, the buzzer (read in its source, v4.7.1). An apply
+  that changes the daemon's version or its settings stops a daemon that runs and starts it again,
+  and the forwarder follows as at the start: a plain restart would start the forwarder at once,
+  before the daemon answers.
 - **A udev rule** names a USB `0483:5740` serial port `/dev/rak5146` and starts the daemon. The
   daemon and the forwarder are always installed with the component, as the card can appear long
   after the start.
@@ -365,7 +373,7 @@ Tested in the converge test against the simulated south bridge. On a FIBER (2026
 service runs with these device classes and groups: it holds the port, flashes the south bridge,
 drives the LCD's SPI and the backlight's PWM (after udev has given its files to `gpio`).
 
-### Sources (checked 2026-11-17)
+### Sources (checked 2026-11-17; the pinned versions 2026-12-24)
 
 Third-party repositories are written in deb822 form with a vendored armored key
 (`Signed-By: /etc/apt/keyrings/fiber-<name>.asc`).
@@ -374,9 +382,9 @@ Third-party repositories are written in deb822 form with a vendored armored key
 |---|---|---|
 | Mosquitto | Debian: `mosquitto`, `mosquitto-clients` 2.0.21 | With no listener configured it serves port 1883 on loopback only, anonymously, which is the default wanted. `mqtt.lan: true` adds port 1884 with a login, `mqtt.tls: true` port 8883 over TLS with the same login (`per_listener_settings true` must come first in the file). One drop-in in `/etc/mosquitto/conf.d`. |
 | Node.js | NodeSource: `https://deb.nodesource.com/node_24.x`, suite `nodistro`. Key `https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key`, fingerprint `6F71F525282841EEDAF851B42F59B5F99B1BE0B4` | Debian's Node.js 20 is too old for Node-RED 5. An apt preference keeps `nodejs` on NodeSource. |
-| Node-RED | `npm install -g --omit=dev node-red@<pinned>` (5.0.10, the newest on 2026-11-17; it asks for Node.js 22.9 or newer, and brings `bcryptjs` 3.0.3). The dashboard: `@flowfuse/node-red-dashboard` 1.34.1 (2026-10-27, the newest that was at least 14 days old on 2026-11-18; it asks for Node-RED 3 or newer) | The installer script the old FIBER documentation names is gone (its URL returns 404), and its successor is not idempotent. Own `nodered.service` as a system user `nodered`, port 1880, `adminAuth` written before the first start, a starter flow copied only if none exists. |
+| Node-RED | `npm install -g --omit=dev node-red@<pinned>` (5.0.12, the newest on 2026-12-24; it asks for Node.js 22.9 or newer, and brings `bcryptjs` 3.0.3). The dashboard: `@flowfuse/node-red-dashboard` 1.39.0 (2026-12-07, the newest that was at least 14 days old on 2026-12-24; it asks for Node-RED 3 or newer) | The installer script the old FIBER documentation names is gone (its URL returns 404), and its successor is not idempotent. Own `nodered.service` as a system user `nodered`, port 1880, `adminAuth` written before the first start, a starter flow copied only if none exists. |
 | ChirpStack | `https://artifacts.chirpstack.io/packages/4.x/deb`. Key `https://artifacts.chirpstack.io/packages/chirpstack.key`, fingerprint `E078226D4144665AD8793A601CE2AFD36DBCCA00`. Packages `chirpstack-sqlite`, `chirpstack-gateway-bridge`, `chirpstack-mqtt-forwarder`; Debian `redis-server` | **The package starts on install, on `0.0.0.0:8080` with admin/admin.** Install it with `policy_rc_d: 101`, then `set-password --password-file` and `create-api-key` before the first start. The repository keeps one version per package, so pin the major only. A region file is mandatory. The unit is `chirpstack-sqlite.service`, and since 4.20.0 the package replaces the placeholder API secret with a random one on install (both read from the package, 2026-11-17). The Gateway Bridge (4.1.2): its `postinst` creates the user `gatewaybridge`, copies its unit into `/lib/systemd/system` and enables it, and starts it only on an upgrade; its settings file is a conffile, which `postinst` sets to `gatewaybridge` and 0640 each time; its default topics have no region prefix (read from the package, 2026-12-06). |
-| Concentrator daemon | Tarball `chirpstack-concentratord-sx1302_4.7.1_linux_arm64.tar.gz` from `artifacts.chirpstack.io/downloads`, sha256 `328faf7e6fe6fcc9f5a50f8368fd520807ac2939214c607593318e017e857345` | Model `rak_5146`, flag `USB`. Always installed with `chirpstack`, started by a udev rule when the card (USB `0483:5740`) appears: the card can show up long after boot. |
+| Concentrator daemon | Tarball `chirpstack-concentratord-sx1302_4.7.2_linux_arm64.tar.gz` from `artifacts.chirpstack.io/downloads`, sha256 `50be60bf377a611350ed4bfb5fc25bb058b113b43071d0f1a7d0d1a48fea2c6d` (2026-12-11; 4.7.1 is the one that ran with a card) | Model `rak_5146`, flag `USB`. Always installed with `chirpstack`, started by a udev rule when the card (USB `0483:5740`) appears: the card can show up long after boot. |
 | Ansible | Debian: `ansible-core` 2.19 and `python3-debian`, installed with `--no-install-recommends` | Without that flag apt also installs the `ansible` collection bundle (205 MB). `python3-debian` is what the deb822 module needs. |
 
 One credential for all of it: the user name and password typed in FIBER Setup also log in to

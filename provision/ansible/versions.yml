@@ -6,15 +6,15 @@ fiber_versions:
   # Node.js from NodeSource (node_24.x): Debian's Node.js 20 is too old for Node-RED 5, which asks
   # for 22.9 or newer.
   nodejs_major: 24
-  # Node-RED from npm; checked 2026-11-17 (the newest then).
-  node_red: "5.0.10"
+  # Node-RED from npm; checked 2026-12-24 (the newest then).
+  node_red: "5.0.12"
   # The dashboard (D20), in Node-RED's directory; the newest that was at least 14 days old on
-  # 2026-11-18 (1.37.0 was two days old), checked by npm's integrity of it.
-  node_red_dashboard: "1.34.1"
+  # 2026-12-24 (1.41.0 was six days old), checked by npm's integrity of it.
+  node_red_dashboard: "1.39.0"
   node_red_dashboard_integrity: >-
-    sha512-1NBloAGaxaB3OqkF0ry0/Ce+MxfzAh/hgomMqCgCXD2tqL3b0Q3twT/cE9EB6jsJjVHnYQtrpS1oObPVvP6QYg==
+    sha512-cmzTRjag9uTWzmf0TaoDre+r+/+zSuDTdXswkQX1hyB/UWrSFlbAJGQqeUp8euWi1GUfuMBld2s4WYo89pGfPA==
   # ChirpStack's package source keeps one version of each package, so only the major is pinned.
   chirpstack_major: 4
   # The concentrator daemon for the RAK5146 (SX1302), a tarball checked by its sha256.
-  concentratord: "4.7.1"
-  concentratord_sha256: "328faf7e6fe6fcc9f5a50f8368fd520807ac2939214c607593318e017e857345"
+  concentratord: "4.7.2"
+  concentratord_sha256: "50be60bf377a611350ed4bfb5fc25bb058b113b43071d0f1a7d0d1a48fea2c6d"

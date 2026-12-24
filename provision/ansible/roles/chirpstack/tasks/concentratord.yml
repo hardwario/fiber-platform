@@ -34,6 +34,7 @@
     owner: root
     group: root
     mode: "0644"
+  register: chirpstack_daemon_settings
 
 - name: The concentrator daemon's service
   ansible.builtin.template:
@@ -42,6 +43,7 @@
     owner: root
     group: root
     mode: "0644"
+  register: chirpstack_daemon_unit
 
 - name: The MQTT forwarder started once the concentrator daemon answers
   ansible.builtin.copy:
@@ -140,6 +142,15 @@
   ansible.builtin.stat:
     path: /dev/rak5146
   register: chirpstack_card
+
+# After an update the unit names another version of the daemon, and another region changes its
+# settings. Stopped here and started below, not restarted: a restart takes the forwarder with it at
+# once, before the daemon answers (fiber-mqtt-forwarder.path).
+- name: A daemon that runs, stopped for its new version or settings
+  ansible.builtin.systemd_service:
+    name: fiber-concentratord
+    state: stopped
+  when: chirpstack_daemon_settings.changed or chirpstack_daemon_unit.changed
 
 # The daemon only, which brings the forwarder once it answers. Not waited for: a card that does
 # not answer must not hold up ChirpStack's own setup.

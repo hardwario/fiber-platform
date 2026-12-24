@@ -59,6 +59,14 @@ wait_for() {
     done
 }
 
+# pinned <name>: the version the installed release pins (provision/ansible/versions.yml).
+pinned() {
+    local version
+    version=$(sed -n "s/^  $1: \"\(.*\)\"\$/\1/p" /opt/fiber/current/provision/ansible/versions.yml)
+    [ -n "$version" ] || fail "versions.yml pins no $1"
+    printf '%s' "$version"
+}
+
 # Every path on the system but those that change on their own, sorted (the footprint test).
 # Debian's daily timers (dpkg-db-backup, apt-daily) write /var/backups and /var/lib/apt's
 # daily_lock and periodic when they fire during a run (CI at 06:08 UTC, 2026-12-06).
@@ -278,8 +286,11 @@ token=$(curl -fs -d client_id=node-red-admin -d grant_type=password -d scope='*'
     python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])') || fail "Node-RED refuses the login from the seed"
 curl -fs -H "Authorization: Bearer $token" http://127.0.0.1:1880/flows | grep -q '"fiber-in"' || fail "the flow to start from is not there"
 [ "$(stat -c '%U %a' /var/lib/node-red/settings.js)" = "nodered 640" ] || fail "settings.js is readable by others"
+grep -qF "\"version\": \"$(pinned node_red)\"" /usr/lib/node_modules/node-red/package.json ||
+    fail "Node-RED is not the pinned version"
 # The dashboard (D20): the pinned version, its page in the flow, and the same login.
-grep -q '"version": "1.34.1"' /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/package.json ||
+grep -qF "\"version\": \"$(pinned node_red_dashboard)\"" \
+    /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/package.json ||
     fail "the dashboard is not the pinned version"
 curl -fs -H "Authorization: Bearer $token" http://127.0.0.1:1880/flows | grep -q '"fiber-ui-page"' ||
     fail "the dashboard's page is not in the flow to start from"
@@ -371,8 +382,10 @@ systemctl is-active --quiet redis-server || fail "Redis does not run"
 [ "$(stat -c %a /etc/fiber/secrets/chirpstack-api-key)" = 600 ] || fail "the API key is not root only"
 grep -q '^eyJ' /etc/fiber/secrets/chirpstack-api-key || fail "the API key is not a token"
 [ ! -e /run/fiber/platform/chirpstack-password ] || fail "the password file was left behind"
-[ -x /opt/fiber/concentratord/4.7.1/chirpstack-concentratord-sx1302 ] || fail "the concentrator daemon is not there"
-/opt/fiber/concentratord/4.7.1/chirpstack-concentratord-sx1302 --version || fail "the concentrator daemon does not run here"
+daemon=/opt/fiber/concentratord/$(pinned concentratord)/chirpstack-concentratord-sx1302
+[ -x "$daemon" ] || fail "the concentrator daemon is not there"
+[ "$("$daemon" --version)" = "chirpstack-concentratord-sx1302 $(pinned concentratord)" ] ||
+    fail "the concentrator daemon does not run here: $("$daemon" --version 2>&1)"
 [ -f /etc/udev/rules.d/99-fiber-rak5146.rules ] || fail "the udev rule for the card is not there"
 ! systemctl is-enabled --quiet chirpstack-mqtt-forwarder || fail "the forwarder starts without the card"
 # The forwarder is started by a path unit once the daemon's command socket is there, and the
