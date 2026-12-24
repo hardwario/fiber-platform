@@ -19,7 +19,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
-| M0 | Foundations and bench checks | T1 to T3, T74 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
+| M0 | Foundations and bench checks | T1 to T3, T74, T80 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
 | M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
@@ -1050,8 +1050,8 @@ Radio Dongle gets.
 State (2026-12-24): started at the maintainer's word ("review the code and update components").
 Written: the three versions, the role, the converge test's checks, the rollback's
 text, the documents. Every part of `just check`, `just lint-ansible` and `just check-converge` pass.
-Tried in a container (below). Committed and pushed on 2026-12-24 at the maintainer's word; its CI run
-is to be looked at. Waits for a FIBER with the card.
+Tried in a container (below). Committed and pushed on 2026-12-24 at the maintainer's word (`3fe713d`),
+CI green (51559340495). Waits for a FIBER with the card.
 
 What is newest on 2026-12-24, beside what `provision/ansible/versions.yml` pins:
 
@@ -1111,6 +1111,46 @@ stand-ins for the daemon and the forwarder):
 - Needs: a FIBER with the card for the last step.
 - Done when: a FIBER on 1.2.1 updated to these versions has every component up, its flows and its
   login as before, and the card's gateway running on the new daemon.
+
+### T80. The Rust libraries of 2026-12-24 (M0)
+
+State (2026-12-24): started at the maintainer's word ("update also rust libraries"). Written: the
+five locks, `serde-saphyr` 3.1, a test and a line in the documents. The parts of `just check` and the
+container tests pass. Committed and pushed at the maintainer's word; its CI run is to be looked at.
+Waits for both new images on a FIBER.
+
+By hand, ahead of Renovate (T74). `cargo audit` finds no known vulnerability in any lock, so this is
+upkeep, not a repair. What `cargo update` offers on 2026-12-24: about 45 libraries, none yanked, all
+of them within their major version but one, `serde-saphyr` (the YAML; 3.1.0).
+
+- **Not moved:** the TOWER crates (their pin); `rust-toolchain.toml` (D21); `embassy-time` and
+  `embassy-time-driver` (0.5.2 and 0.2.3 are out, but T68 moves every embassy crate together);
+  `postcard-schema` and `postcard-derive` (pinned exactly in `crates/protocol`: the schema tag).
+- **`postcard` 1.2.0** goes into both firmwares and the agent. It writes varints another way, in the
+  same bytes: 421,088 values of every kind written with 1.1.3 and 1.2.0, not a byte different
+  (2026-12-24), so TOWER's nodes on 1.1.3 are not touched either. Any library that moves in a firmware's lock makes a new image, which the
+  agent flashes after the next update.
+
+- [x] The five locks (the root, `firmware/south`, `firmware/north`, `examples/rust`,
+      `hil/radio-spike`), the same version of a library in each; what is younger than 14 days
+      compared with the version before it, ahead of the first build (2026-12-24: nothing out of
+      place; the build scripts and the derive code read, the large ones, `tokio`, `libc` and
+      `generator`, searched for calls that start programs, open connections or read the
+      environment). `serde-saphyr` 3.1.0 and `granit-parser` 3.1.1 were looked at only after their
+      first build: no build script, no unsafe code, and what opens files is in features that are
+      off here. No library is new, ten are gone from the locks
+- [x] `serde-saphyr` 3.1.0, moved (2026-12-24). 21 files, good and bad, read by the program before
+      and after: all that is valid reads the same, FIBER Setup's seed too; the messages name the
+      allowed values in backticks. One change: a number or `true` in quotes is refused, which
+      `docs/provisioning.md` promised already ("`true` and `false` only")
+- [x] `just check`, in parts (2026-12-24; 269 tests); the south bridge 16,492 bytes of 24 KB; both
+      images changed
+- [x] `just check-converge`, `just check-install`, `just check-container` (2026-12-24)
+- [ ] On a FIBER: both bridges flashed with the new images, the radio's nodes heard
+
+- Needs: a FIBER for the last step (the same bench as T79's).
+- Done when: the locks are current but for what is named above, CI is green, and both images have
+  run on a FIBER.
 
 ### T32. A ready-made image (M7)
 
@@ -1269,7 +1309,7 @@ again and brought up to date before the first one is ticked.
 
 ### M0. Foundations and bench checks
 
-Its tasks, T1 to T3, are in progress or done; T74 is ahead.
+Its tasks, T1 to T3 and T80, are in progress or done; T74 is ahead.
 
 #### T74. Renovate keeps the locks current (D33) (M0)
 

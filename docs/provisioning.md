@@ -43,8 +43,8 @@ settings:
   refused with both names.
 - **Every setting has a default:** `mqtt.lan: false`, `mqtt.tls: false`, `lorawan.region: eu868` (the only region the
   `chirpstack` role sets up so far), `hardware.minipcie: none`.
-- **Strict values:** `true` and `false` only, not `yes` or `on`. An unknown key or component is
-  named, with its line.
+- **Strict values:** `true` and `false` only, without quotes, not `yes` or `on`. An unknown key or
+  component is named, with its line.
 - **`schema: 1`** must be there. A file for another schema is refused as a whole.
 
 ## On the device

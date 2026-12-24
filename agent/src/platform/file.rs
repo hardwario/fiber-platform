@@ -280,13 +280,16 @@ mod tests {
             e.contains("line 3 column 9") && e.contains("true or false"),
             "{e}"
         );
+        // In quotes it is text, not true (since serde-saphyr 3).
+        let e = error("schema: 1\ncomponents:\n  base: \"true\"\n");
+        assert!(e.contains("line 3 column 9") && e.contains("boolean"), "{e}");
         let e = error("schema: 1\nsettings:\n  lorawan:\n    region: us915\n");
         assert!(
             e.contains("line 4") && e.contains("`us915`") && e.contains("eu868"),
             "{e}"
         );
         let e = error("schema: 1\nsettings:\n  hardware:\n    minipcie: wifi\n");
-        assert!(e.contains("none, lte, rak5146"), "{e}");
+        assert!(e.contains("`none`, `lte`, `rak5146`"), "{e}");
         let e = error("schema: 1\nsettings:\n  mqtt:\n    lann: true\n");
         assert!(e.contains("line 4") && e.contains("`lann`"), "{e}");
         let e = error("schema: 1\ncomponent:\n  base: true\n");
