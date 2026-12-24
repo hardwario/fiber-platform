@@ -139,7 +139,16 @@ pub struct Agent<B: Bus> {
     pub radio: Option<RadioSide>,
     /// A node that paired, shown over the pages until a press or its time: address, code, until.
     paired_shown: Option<(u32, u32, Instant)>,
+    /// The window for a phone (T29): Bluetooth's task; none in most tests.
+    pub phone: Option<super::phone::Phone>,
+    /// What the window shows, as Bluetooth's task last said.
+    phone_shown: super::phone::Shown,
+    /// Why the window did not open, shown over the pages until a press or its time.
+    phone_failed: Option<(String, Instant)>,
 }
+
+/// How long the front panel says that the window for a phone did not open.
+const PHONE_FAILED_SHOWN: Duration = Duration::from_secs(10);
 
 /// The radio (T26): its service, the north link, where its nodes are kept, and the north bridge's
 /// firmware.
@@ -228,6 +237,9 @@ impl<B: Bus> Agent<B> {
             sources: None,
             radio: None,
             paired_shown: None,
+            phone: None,
+            phone_shown: super::phone::Shown::default(),
+            phone_failed: None,
         }
     }
 
@@ -407,6 +419,7 @@ impl<B: Bus> Agent<B> {
                         .map(|(node, sas, _)| (node, sas)),
                 }
             }),
+            phone: self.phone_facts(),
             versions: vec![
                 ("fiber", self.identity.version.clone()),
                 (
@@ -442,6 +455,59 @@ impl<B: Bus> Agent<B> {
             }
         }
         facts
+    }
+
+    /// The window for a phone, as the front panel shows it.
+    fn phone_facts(&self) -> Option<screen::PhoneFacts> {
+        let now = Instant::now();
+        if let Some(until) = self.phone_shown.until {
+            return Some(screen::PhoneFacts::Open {
+                left: until.saturating_duration_since(now).as_secs(),
+                passkey: self.phone_shown.passkey,
+                connected: self.phone_shown.connected,
+            });
+        }
+        self.phone_failed
+            .as_ref()
+            .filter(|(_, until)| *until > now)
+            .map(|(why, _)| screen::PhoneFacts::Failed(why.clone()))
+    }
+
+    /// Asks Bluetooth's task to open, close or forget.
+    fn tell_phone(&mut self, command: super::phone::Command) {
+        match &self.phone {
+            Some(phone) => {
+                if phone.to.send(command).is_err() {
+                    self.phone = None;
+                }
+            }
+            None if command == super::phone::Command::Open => {
+                self.phone_failed = Some(("no Bluetooth task".into(), Instant::now() + PHONE_FAILED_SHOWN));
+            }
+            None => {}
+        }
+    }
+
+    /// What Bluetooth's task says: the window, or why it did not open. A passkey lights the
+    /// backlight, so that it can be read.
+    fn phone_event(&mut self, event: super::phone::Event) {
+        match event {
+            super::phone::Event::Shown(shown) => {
+                if shown.passkey.is_some() && self.phone_shown.passkey != shown.passkey {
+                    self.state.display.lit_at = Instant::now();
+                    self.light();
+                }
+                if shown.until.is_some() {
+                    self.phone_failed = None;
+                }
+                self.phone_shown = shown;
+            }
+            super::phone::Event::Failed(why) => {
+                eprintln!("Bluetooth: the window for a phone did not open: {why}");
+                self.phone_failed = Some((why, Instant::now() + PHONE_FAILED_SHOWN));
+            }
+        }
+        self.draw();
     }
 
     /// Draws the picture again, and sends it to the LCD when it changed.
@@ -482,12 +548,18 @@ impl<B: Bus> Agent<B> {
             if pairing {
                 self.radio_request("radio.pairing_cancel").await;
             }
-            sent_away = !paired && !pairing && self.state.display.message.is_some();
+            // The window for a phone, or why it did not open: a press closes it (docs/front-panel.md).
+            let failed_shown = self.phone_failed.take().is_some_and(|(_, until)| until > at);
+            let phone = !paired && !pairing && (self.phone_shown.until.is_some() || failed_shown);
+            if phone && self.phone_shown.until.is_some() {
+                self.tell_phone(super::phone::Command::Close);
+            }
+            sent_away = !paired && !pairing && !phone && self.state.display.message.is_some();
             if sent_away {
                 self.state.display.message = None;
                 self.state.display.message_until = None;
             }
-            self.spent = sent_away || sounding || paired || pairing;
+            self.spent = sent_away || sounding || paired || pairing || phone;
             if let Some(buzzer) = &self.buzzer {
                 if sounding {
                     let _ = buzzer.send(Pattern::Silence);
@@ -500,6 +572,8 @@ impl<B: Bus> Agent<B> {
             match self.screen.press(event) {
                 Some(Ask::Restart) => self.restart(),
                 Some(Ask::Pair) => self.radio_request("radio.pairing_open").await,
+                Some(Ask::Phone) => self.tell_phone(super::phone::Command::Open),
+                Some(Ask::ForgetPhone) => self.tell_phone(super::phone::Command::Forget),
                 None => {}
             }
         }
@@ -1065,8 +1139,18 @@ where
                 None => std::future::pending().await,
             }
         };
+        let from_phone = async {
+            match &mut agent.phone {
+                Some(phone) => match phone.from.recv().await {
+                    Some(event) => event,
+                    None => std::future::pending().await,
+                },
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             _ = tick.tick() => agent.tick(link.as_mut().map(|(_, writer)| writer)).await?,
+            event = from_phone => agent.phone_event(event),
             round = round => agent.round(round).await,
             gesture = gesture => agent.gesture(gesture).await,
             event = from_north => agent.north_event(event).await,
@@ -1650,6 +1734,103 @@ mod tests {
             crate::agent::display::as_text(&agent.picture) != menu,
             "the press moved nothing"
         );
+    }
+
+    /// Set up from the phone (T29): the menu asks Bluetooth's task to open the window, the window
+    /// shows over the pages with the time left, the passkey lights the backlight, and a press
+    /// closes it. Bluetooth's task is played by the test.
+    #[tokio::test(start_paused = true)]
+    async fn the_window_for_a_phone() {
+        use crate::agent::buttons::{DOWN, ENTER};
+        use crate::agent::phone::{Command, Event, Phone, Shown};
+        use crate::agent::screen::PhoneFacts;
+        let published = Rc::new(RefCell::new(Vec::new()));
+        let (mut agent, _bus) = agent_with(Some(CRC), &published);
+        let (gestures, rx) = mpsc::channel(16);
+        agent.gestures = Some(rx);
+        let (backlight, mut duty) = mpsc::unbounded_channel();
+        agent.backlight = Some(backlight);
+        let (to, mut commands) = mpsc::unbounded_channel();
+        let (events, from) = mpsc::unbounded_channel();
+        agent.phone = Some(Phone { to, from });
+        let press = |buttons, kind| ButtonEvent { buttons, kind };
+
+        // Menu, down to "Set up from phone", enter.
+        gestures.send(press(ENTER, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Click)).await.unwrap();
+        gestures.send(press(DOWN, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Click)).await.unwrap();
+        run_without_link(&mut agent, Duration::from_secs(1)).await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Open);
+
+        // The window is open: the time left over the pages.
+        let until = Instant::now() + Duration::from_secs(300);
+        events
+            .send(Event::Shown(Shown {
+                until: Some(until),
+                ..Shown::default()
+            }))
+            .unwrap();
+        run_without_link(&mut agent, Duration::from_secs(61)).await;
+        assert!(matches!(
+            agent.phone_facts(),
+            Some(PhoneFacts::Open {
+                left: 239,
+                passkey: None,
+                connected: false
+            })
+        ));
+        // A minute on, the backlight has dimmed; the passkey lights it again.
+        while duty.try_recv().is_ok() {}
+        events
+            .send(Event::Shown(Shown {
+                until: Some(until),
+                passkey: Some(42_195),
+                connected: true,
+            }))
+            .unwrap();
+        run_without_link(&mut agent, Duration::from_secs(1)).await;
+        assert_eq!(duty.try_recv().unwrap(), 80);
+        assert!(crate::agent::display::as_text(&agent.picture).contains('#'));
+        assert!(matches!(
+            agent.phone_facts(),
+            Some(PhoneFacts::Open {
+                passkey: Some(42_195),
+                ..
+            })
+        ));
+
+        // A press closes it, and does nothing else: the pages stay as they were.
+        gestures.send(press(DOWN, Kind::Press)).await.unwrap();
+        run_without_link(&mut agent, Duration::from_secs(1)).await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Close);
+        assert!(matches!(agent.screen.view, crate::agent::screen::View::Page(0)));
+
+        // Without Bluetooth: why, until a press.
+        events.send(Event::Shown(Shown::default())).unwrap();
+        events.send(Event::Failed("no Bluetooth adapter".into())).unwrap();
+        run_without_link(&mut agent, Duration::from_secs(1)).await;
+        assert_eq!(
+            agent.phone_facts(),
+            Some(PhoneFacts::Failed("no Bluetooth adapter".into()))
+        );
+        run_without_link(&mut agent, Duration::from_secs(10)).await;
+        assert_eq!(agent.phone_facts(), None, "said for 10 s");
+
+        // Forget the phone: menu, down twice, enter, down to "Yes, forget it", enter.
+        gestures.send(press(ENTER, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Click)).await.unwrap();
+        gestures.send(press(DOWN, Kind::Press)).await.unwrap();
+        gestures.send(press(DOWN, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Click)).await.unwrap();
+        run_without_link(&mut agent, Duration::from_secs(1)).await;
+        gestures.send(press(DOWN, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Press)).await.unwrap();
+        gestures.send(press(ENTER, Kind::Click)).await.unwrap();
+        run_without_link(&mut agent, Duration::from_secs(1)).await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Forget);
     }
 
     #[tokio::test(start_paused = true)]

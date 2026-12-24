@@ -19,6 +19,73 @@
     append: true
   notify: Restart the agent
 
+# Set up from the phone (T29, docs/ble.md): BlueZ and NetworkManager on the system bus. Each only
+# where its package is: Raspberry Pi OS has both, the converge test's container neither.
+- name: Whether BlueZ is there
+  ansible.builtin.stat:
+    path: /usr/libexec/bluetooth/bluetoothd
+  register: agent_bluez
+
+# BlueZ's D-Bus policy lets the group `bluetooth` use it.
+- name: The user fiber-agent in the group bluetooth
+  ansible.builtin.user:
+    name: fiber-agent
+    groups: [bluetooth]
+    append: true
+  when: agent_bluez.stat.exists
+  notify: Restart the agent
+
+- name: BlueZ's settings for the profile
+  ansible.builtin.copy:
+    src: fiber-bluetooth.conf
+    dest: /etc/fiber/bluetooth.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_bluez.stat.exists
+  register: agent_bluez_conf
+
+- name: The place of bluetoothd's drop-in
+  ansible.builtin.file:
+    path: /etc/systemd/system/bluetooth.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: agent_bluez.stat.exists
+
+# BlueZ reads one settings file, named on its command line; it has no directory of drop-ins.
+- name: BlueZ started on the FIBER's settings
+  ansible.builtin.copy:
+    content: |
+      # Written by the FIBER platform (the agent role): BlueZ on the settings of the Bluetooth
+      # profile (docs/ble.md).
+      [Service]
+      ExecStart=
+      ExecStart=/usr/libexec/bluetooth/bluetoothd -f /etc/fiber/bluetooth.conf
+    dest: /etc/systemd/system/bluetooth.service.d/fiber.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_bluez.stat.exists
+  register: agent_bluez_unit
+
+- name: Whether polkit's rules are there
+  ansible.builtin.stat:
+    path: /etc/polkit-1/rules.d
+  register: agent_polkit
+
+# NetworkManager asks polkit whether a user other than root may scan, connect and keep a
+# connection; without the rule it says no.
+- name: The agent may scan for Wi-Fi and join a network
+  ansible.builtin.copy:
+    src: fiber-agent.rules
+    dest: /etc/polkit-1/rules.d/fiber-agent.rules
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_polkit.stat.isdir | default(false)
+
 - name: The agent's settings, written once, with the defaults in comments
   ansible.builtin.copy:
     src: agent.toml

@@ -49,3 +49,8 @@ tokio = { workspace = true, features = ["test-util"] }
 gpiocdev = "0.8"
 # The LCD on /dev/spidev6.0: its mode and speed are set by ioctl.
 spidev = "0.7"
+# Bluetooth and Wi-Fi from the phone (T29): BlueZ and NetworkManager on the system bus, in pure
+# Rust, on the agent's own tokio runtime.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+# The devices BlueZ reports, as a stream of signals.
+futures-util = { version = "0.3", default-features = false }
