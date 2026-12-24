@@ -192,9 +192,18 @@ Good to know:
   "Low output power configuration") shows it: `VDDPA` on `VDDRF1V55`, `VR_PA` on `BIAS_LP`,
   `BIAS_HP` to a test point. The module's `ANT` goes through `R63` (0 ohm) to the antenna jack
   `JP16`; the two shunt places beside it (`C56`, `C57`) are not fitted. The module's pin 27,
-  `SW_CTL`, is not connected: the datasheet gives it no function beyond its name, and answers on
-  ST's forum disagree on it (one, from a community member, says it is PC4, the switch's control
-  line brought out). ST's board schematic for the module (MB1779) was not read yet.
+  `SW_CTL`, is not connected, and need not be: it is the switch's own line (PC4 in ST's HAL)
+  brought out, and on ST's board it also moves two DC switches between the wiring for the
+  low-power and for the high-power PA (UM3127, "RF overview"). This board has the low-power one
+  only.
+- **ST's truth table for the module's switch** (UM3127 Rev 4, table 8; read on 2026-12-23) is what
+  the firmware drives: receive `SW_CTL`, PC5 and PC3 high; the low-power PA `SW_CTL` and PC3 high,
+  PC5 low; the high-power PA PC5 and PC3 high, `SW_CTL` low. On ST's NUCLEO-WL55JC receive and the
+  low-power PA are the other way round: code for that board does not fit this module.
+- **Four things ST asks for are not set yet** (T78): the system clock away from the HSE (ES0500,
+  2.2.8, the receiver's sensitivity), bit 2 of `0x0889` before a GFSK packet is sent (ES0500,
+  2.2.19), `0x0911` at `0x00` with a TCXO (RM0453), and `0x091F` at `0x0E` (ST's driver). None of
+  them explains the levels of T77.
 - **The antenna is in the path** (the bench unit, 2026-11-19): with its tip 15 cm from a Core
   Module, +14 dBm arrived at -81 dBm and the Core Module's frames at -73 dBm with one 868 MHz
   antenna, and 8 to 9 dB more both ways with another (-71 to -74 dBm, -64 to -68 dBm).

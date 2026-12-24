@@ -24,7 +24,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
-| M5 | The north bridge | T22 to T27, T47, T53, T68, T76, T77 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
+| M5 | The north bridge | T22 to T27, T47, T53, T68, T76, T77, T78 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
 | M6 | Bluetooth | T28, T29 | A phone puts a FIBER on Wi-Fi |
 | M7 | Documentation and polish | T30 to T33 | A new user gets from the box to a thermometer in a flow with the documentation alone |
 
@@ -965,6 +965,86 @@ makes moving the pin a procedure and not an adventure.
 - Needs: T26.
 - Done when: the bench run and the 24 hours pass, and their results are written down.
 
+### T77. Where the FIBER's radio loses 20 dB against a Core Module (M5)
+
+State (2026-12-23): the firmware is cleared (below); waits for the bench. 2026-12-18, 11:50:
+started. The maintainer has put a completely different antenna on
+the north bridge's jack (the "Antenna" answer, 11:45). The FIBER's side with it: A (20 cm) -56 to
+-57 dBm, B (5 cm) -57 dBm, 9 uplinks each: about 7 dB better than the antenna of T76, still
+about 12 dB under the -45 dBm a Core Module gets from the other. Both ways with node B as
+TOWER's sniffer (30 clicks of A, all 35 of A's uplinks and their acknowledgements heard; B back
+on `radio_button` after, paired, both nodes -56 to -57 dBm at the FIBER): the FIBER's +14 dBm at
+B's place -63 to -64 dBm (was -69), A's uplinks there -42 dBm (was -45: something on the bench
+moved with the swap). So the new antenna gives 5 to 7 dB both ways, and the FIBER stays about 15
+dB short receiving (-57 against -42) and over 20 dB sending, 9 dB short of its receiving. Two
+quite different antennas leave a large fixed loss: what they share comes next (the lead from
+JP16, the jack, the module). The maintainer: the lead was changed with the antenna ("New pigtail
+and antenna"), so neither lead nor antenna is shared. Left: the jack, the board, the module, or
+the comparison itself: the two Core Modules lie side by side, their antennas parallel, and the
+FIBER's antenna may stand across them; crossed antennas alone can cost 10 to 20 dB. Next: the
+FIBER's antenna laid parallel to the Core Modules', the FIBER's side read again (no flash); the
+maintainer could not move it then (2026-12-18), so it waits for the bench.
+
+2026-12-23: the radio's settings read again against ST's sources, at the desk (the maintainer
+asked; no hardware at hand). **Nothing in the firmware explains the loss.** ST's own truth table
+for the module's switch (UM3127, table 8) and ST's HAL are what `firmware/north/src/radio.rs`
+drives; the low-power PA's values are RM0453's table 35 for +14 dBm; the PA's supply and bias are
+wired as DS14084's low output power configuration (figure 13). The bench agrees: of the 8 switch
+states only this one sends, the PA's steps come out right, and receiving loses 9 dB less than
+sending, so its path is not the wrong one either (the receive state itself was never swept).
+Four things ST asks for are missing, none of them a matter of level: T78. The jack: `JP16`'s pads
+are Molex's (the signal on the notch's side, facing R63), but the signal's pad and the ground pad
+across from it are the same size, so a jack soldered turned by 180 degrees looks right, puts the
+antenna's pin on ground and the radio's line on the shell, and would lose about the same both
+ways with any antenna. Not known whether it is so on this unit. The same day, the whole path in the
+FIBER-R2 rev 2.1 schematic and board files: no RF switch and no part but R63 (0 Ω, fitted in every
+variant) outside the module; PC3 and PC5 have no pad and `SW_CTL` (PC4) is on no net, so nothing on
+the board can move the switch; the supply is a regulator of its own (U28, 3.3 V). The line is 6 mm
+long over ground, and its impedance costs about 0.1 dB at worst (calculated). So the design does
+not lose the 20 dB; a fault of this unit can. Next: the look at `JP16` below.
+
+T76 (2026-12-18) measured, with a sub-GHz antenna on the north bridge's jack: a Core Module 5 cm
+from it heard at -63 to -64 dBm and hearing the FIBER's +14 dBm at -69 dBm, while a Core Module
+hears another, several times farther away, at -45 dBm. About 19 dB short receiving and 26 dB
+sending. Unplugging the antenna costs only 10 to 14 dB, and 5 cm and 20 cm read the same. The
+board's path is short and plain (the module's `ANT` through R63, 0 Ω, to JP16; C56 and C57 not
+fitted), so what is plugged into JP16 comes first. Nothing is lost on the bench for it (over 50
+dB in hand there), but in a building 20 dB is several times less range than a Core Module or the
+Radio Dongle gets.
+
+- [ ] What is plugged into JP16, looked at (the maintainer's hands): the lead's and the
+      antenna's connectors (SMA against RP-SMA: a pin must meet a socket, or nothing but the
+      shield connects), the antenna's band (868 MHz), the micro-coax plug pressed fully on
+- [x] Another antenna on the same jack, and the levels both ways again as in T76 (node B as
+      TOWER's sniffer at 5 cm, node A clicking): 2026-12-18, the maintainer's "completely
+      different antenna": 5 to 7 dB better both ways, still about 15 dB short receiving and over
+      20 dB sending against a Core Module (the state above)
+- [x] The lead between JP16 and the antenna: which one, and another tried (2026-12-18: changed
+      with the antenna; the loss stays, so it is not the lead)
+- [x] The firmware's radio settings and the module's wiring read again against ST's sources (the
+      desk, no hardware; asked for on 2026-12-23): they match (the state above); what ST asks for
+      besides is T78
+- [ ] `JP16` itself, the FIBER off and the antenna unplugged: the notch in the corner of the
+      jack's body on R63's side, not away from it; with a meter, the jack's centre pin to R63
+      about 0 Ω, R63 about 0 Ω across, the centre pin to the shell not 0 Ω (if it is, R63 is
+      lifted and it is measured again: the module's own filter may have a path to ground)
+- [ ] The PA's supply with an oscilloscope, no RF equipment needed: TP87 (`VDDPA`, `VDDRF1V55`)
+      about 1.55 V while the radio works, TP91 (`VR_PA`, `BIAS_LP`) up to 1.35 V while it sends
+      (RM0453, "Transmitter low output power")
+- [ ] The antennas' orientation: the FIBER's antenna parallel to the Core Modules' against
+      across them, before anything on the board is suspected
+- [ ] If the 20 dB stay: the module's `ANT` pad and R63 looked at under a microscope, and a
+      second FIBER measured the same way
+- [ ] T22's calibrated measurement on the jack: the north bridge's power at +14 dBm, and its
+      receiver against a known signal (the 7 to 8 dB between sending and receiving)
+- [ ] The result in `docs/bench-checks.md` (check 4) and, if it is the board's, in
+      `docs/hardware.md`
+
+- Needs: the bench, the maintainer's hands; for the calibrated step, a spectrum analyser or a
+  power meter.
+- Done when: the FIBER's link to a Core Module is about as good as a Core Module's at the same
+  distance, or where the 20 dB go is known and written down.
+
 ### T32. A ready-made image (M7)
 
 State (2026-11-23): every step done. Left for the "Done when": a first start on a network without
@@ -1237,35 +1317,39 @@ the pages. Held on a FIBER (2026-11-19); its tasks, T20 and T21, are done.
 Done when: two TOWER Core Modules at the pinned revision pair with the FIBER, their events arrive
 on MQTT and a `set` reaches them; at least 99 % of frames are acknowledged at the first try;
 replays are refused after a restart of either side; 24 hours pass without a fault. Its tasks, T22
-to T27, T47, T53 and T76, are in progress or done; T68 and T77 are ahead.
+to T27, T47, T53, T76 and T77, are in progress or done; T68 and T78 are ahead.
 
-#### T77. Where the FIBER's radio loses 20 dB against a Core Module (M5)
+#### T78. The north bridge's radio set as ST's errata ask (M5)
 
-T76 (2026-12-18) measured, with a sub-GHz antenna on the north bridge's jack: a Core Module 5 cm
-from it heard at -63 to -64 dBm and hearing the FIBER's +14 dBm at -69 dBm, while a Core Module
-hears another, several times farther away, at -45 dBm. About 19 dB short receiving and 26 dB
-sending. Unplugging the antenna costs only 10 to 14 dB, and 5 cm and 20 cm read the same. The
-board's path is short and plain (the module's `ANT` through R63, 0 Ω, to JP16; C56 and C57 not
-fitted), so what is plugged into JP16 comes first. Nothing is lost on the bench for it (over 50
-dB in hand there), but in a building 20 dB is several times less range than a Core Module or the
-Radio Dongle gets.
+Found on 2026-12-23, reading the radio's settings again for T77. None of it moves the levels T77
+is about; the first may cost range. ST's errata for the chip (ES0500 Rev 6), the reference manual
+(RM0453 Rev 6) and ST's radio driver ask for these, and the firmware does not do them:
 
-- [ ] What is plugged into JP16, looked at (the maintainer's hands): the lead's and the
-      antenna's connectors (SMA against RP-SMA: a pin must meet a socket, or nothing but the
-      shield connects), the antenna's band (868 MHz), the micro-coax plug pressed fully on
-- [ ] Another antenna known for 868 MHz on the same jack (the RAK5146 card's, for one), and the
-      levels both ways again as in T76 (node B as TOWER's sniffer at 5 cm, node A clicking)
-- [ ] If the 20 dB stay: the module's `ANT` pad and R63 looked at under a microscope, and a
-      second FIBER measured the same way
-- [ ] T22's calibrated measurement on the jack: the north bridge's power at +14 dBm, and its
-      receiver against a known signal (the 7 to 8 dB between sending and receiving)
-- [ ] The result in `docs/bench-checks.md` (check 4) and, if it is the board's, in
-      `docs/hardware.md`
+- **The system clock is not to come from the HSE** when the radio listens in the 868 MHz band
+  (ES0500, 2.2.8: "Sensitivity affected by HSE activation"; ST's way round: MSI or HSI, with or
+  without the PLL). The firmware's 48 MHz are the HSE through the PLL. The spike that measured the
+  noise floor (-114 to -118 dBm, T22) ran from the MSI, so the firmware's own floor was never
+  measured. How many dB it costs, ST does not say.
+- **Register `0x0889`, bit 2, set to 1** before a GFSK packet is sent (ES0500, 2.2.19; the reset
+  value is 0, the setting for LoRa at 500 kHz): the quality of what is sent.
+- **`SUBGHZ_HSEINTRIMR` (`0x0911`) at `0x00`** with a TCXO (RM0453, figures 28 and 29; the reset
+  value is `0x12`): the load on the TCXO's output.
+- **`SUBGHZ_REGDRVCR` (`0x091F`) at `0x0E`:** ST's driver writes it on every board, as a
+  "workaround" without an erratum.
 
-- Needs: the bench, the maintainer's hands; for the calibrated step, a spectrum analyser or a
-  power meter.
-- Done when: the FIBER's link to a Core Module is about as good as a Core Module's at the same
-  distance, or where the 20 dB go is known and written down.
+- [ ] The firmware's noise floor as it is (HSE through the PLL), on a FIBER, with the antenna off,
+      so that there is something to compare with
+- [ ] The system clock from the MSI (held by the module's 32.768 kHz crystal) or from the HSI
+      through the PLL, the HSE left to the radio; the serial link, the random numbers and the
+      receiver's byte times checked with it
+- [ ] The three registers in `crates/subghz` and `firmware/north/src/radio.rs`, their bytes in the
+      crate's tests
+- [ ] The noise floor again, the first try over 100 clicks of each node, a pairing
+- [ ] `docs/firmware/radio.md` and `docs/firmware/north.md` (the clock)
+
+- Needs: a FIBER on the bench; a new north bridge image.
+- Done when: the four are set, or left out with a measured reason, and the noise floor of the
+  shipped firmware is written down.
 
 ### M6. Bluetooth
 
