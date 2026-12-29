@@ -26,8 +26,10 @@ version.
    Releases, or `gh api -X PUT repos/hardwario/fiber-platform/immutable-releases`), so that a
    published release and its tag cannot be changed.
 
-1. **On `main`, with green CI,** set the version in `agent/Cargo.toml` (and the lock file:
-   `cargo update -p fiber-agent`), and commit: "FIBER Platform 0.2.0".
+1. **On `main`, with green CI** and the newest Raspberry Pi OS Lite as the ready-made image's base
+   (`provision/image/base.env`; moving it is a change of its own before this one, D39), set the
+   version in `agent/Cargo.toml` (and the lock file: `cargo update -p fiber-agent`), and commit:
+   "FIBER Platform 0.2.0".
 2. **Dry run:** Actions > Release > Run workflow, on `main`. It builds the release, builds it a
    second time and compares, tries the program in a bare container and the installer in a
    container like Raspberry Pi OS, builds the ready-made image from those files and tries its

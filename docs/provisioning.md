@@ -142,6 +142,38 @@ restart makes untrue, such as whether a restart is needed: whoever restarts the 
 **For the converge test,** the components named in `/run/fiber/platform/fail-on-purpose` fail on
 purpose. The file is in `/run`, so it is gone after a restart.
 
+## The system's own updates
+
+`fiber platform update` brings a newer release of the platform: the agent, both firmwares, Node-RED,
+its dashboard and the concentrator daemon. Debian's packages it leaves as they are: the system itself,
+Mosquitto, Redis, Node.js and ChirpStack. Nothing on a FIBER updates those by itself so far (D39), so
+a FIBER keeps the packages of its image until somebody does what one does on any Raspberry Pi:
+
+```sh
+sudo apt update && sudo apt full-upgrade
+sudo reboot
+```
+
+- **How often:** once a month, and when Debian announces a security update that matters to you.
+  Every release of the platform also moves its ready-made image to a newer Raspberry Pi OS, so a FIBER
+  written anew starts with the packages of that day.
+- **What stops for a moment:** each service whose package moves is started again, so MQTT, and Wi-Fi
+  with it, can be away for some seconds. Do it when that does no harm, over Ethernet if you can.
+- **The restart at the end** is part of it: a new kernel, D-Bus and libraries like OpenSSL are in use
+  only after it.
+- **Keep the power on.** If the upgrade was cut off, by the power or by a closed SSH session, `sudo dpkg
+  --configure -a` finishes it; then run the two commands again.
+- **If `apt` asks about a configuration file** (`chirpstack.toml`, for example), keep the installed one:
+  it is the answer when you press Enter. `sudo fiber platform apply` afterwards puts anything of ours
+  back that is not as it should be.
+- **Without the internet** `apt` has nothing to bring. Such a FIBER gets newer packages only with a
+  newer ready-made image, and writing that erases it.
+
+**Tried in a container, not on a FIBER yet** (2026-12-29): 1.2.1's published image with every component
+on, 32 packages behind. All of them moved and `apt` asked nothing; after a restart every component was
+up, and an apply changed nothing. The container needed one setting of its own: `initramfs-tools` looks
+for the disk the system is on, and a container has none.
+
 ## Components
 
 `provision/components.yaml` is the one manifest: ids, titles, what each requires and suggests,
@@ -572,9 +604,9 @@ image installs from the package sources as they are on the day of its first star
 
 **What is in it:**
 
-- **The base:** Raspberry Pi OS Lite (64-bit) of 2026-12-05 (Debian 13 trixie; 2026-10-06 up to
-  release 1.1.0), named in `provision/image/base.env` and checked by its sha256 before anything
-  is done with it.
+- **The base:** Raspberry Pi OS Lite (64-bit) of 2026-12-24 (Debian 13 trixie; 2026-10-06 up to
+  release 1.1.0, 2026-12-05 from 1.1.1 to 1.2.1), named in `provision/image/base.env` and checked
+  by its sha256 before anything is done with it.
 - **The release,** unpacked in `/opt/fiber/releases/<version>` as the installer unpacks it, with
   `current` and `/usr/local/bin/fiber`, and the release's own `install.sh` in
   `/opt/fiber/install.sh` (stamped, as on the release page).

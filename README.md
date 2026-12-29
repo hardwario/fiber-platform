@@ -89,6 +89,9 @@ component on later.
   agent over the same MQTT topics.
 - **The firmware looks after itself.** The agent carries the firmware of both microcontrollers
   and writes it to them when theirs differs.
+- **Debian's updates are yours to install,** as on any Raspberry Pi: `sudo apt update && sudo apt
+  full-upgrade`, then a restart. More in [`docs/provisioning.md`](docs/provisioning.md), "The system's own
+  updates".
 - **Plain Raspberry Pi OS stays plain.** Services come from their own package sources, with their
   settings where you expect them. No containers.
 

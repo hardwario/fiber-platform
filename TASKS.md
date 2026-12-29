@@ -19,8 +19,8 @@ to tell that it is done. The facts it works with are in the documents: the board
 
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
-| M0 | Foundations and bench checks | T1 to T3, T74, T80 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M0 | Foundations and bench checks | T1 to T3, T74, T80, T82 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -1173,6 +1173,136 @@ of them within their major version but one, `serde-saphyr` (the YAML; 3.1.0).
 - Done when: the locks are current but for what is named above, CI is green, and both images have
   run on a FIBER.
 
+### T81. The base: Raspberry Pi OS Lite of 2026-12-24, and the next release (M1)
+
+State (2026-12-29): started at the maintainer's word. Release 1.2.1 stands on Raspberry Pi OS Lite
+of 2026-12-05. The maintainer compared the package lists (`.info`) of the two images: 32 of 635
+packages changed, none added or removed, several of them Debian's security updates: `sudo`
+(DSA-6727-1, DSA-6727-2), `wpasupplicant` (DSA-6715-1), `dbus` (DSA-6692-1), glibc (DSA-6693-1),
+shadow (`passwd`, `login.defs`; DSA-6714-1), the Samba libraries. NetworkManager, BlueZ, OpenSSL and
+the Wi-Fi firmware have new Raspberry Pi builds too. How much each one touches a FIBER has not been
+checked. The image was 5 days old on 2026-12-29; the maintainer accepts that for the security
+updates. The kernel is the same (6.18.65), and so are the files on the boot partition; the disk ID
+is new (`22d631a0`), which nothing pins, and the root partition is 8 MB larger. The image is built from
+this tree, its first start without a network passed, its packages and accounts are read (below); the
+bench build `1.3.0-bench.1` and its image are in `target/t81/bench/`, and that image's first start
+passed too. The maintainer's answers the same day: the release is 1.3.0; T81 is committed and pushed
+now; D39 is choice 1; T82 is done before the session, so the bench build and its image are made
+again after it (`install.sh` changes). The step by hand is documented. Running: T82's checks, with the
+new bench build. Next: CI on the pushed commit, then the session on the FIBER.
+
+- [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
+      name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
+      the unpacked one's from `.os.json` (`69072357...`). The signature is good, by a subkey of
+      `F4AADD86C4687D69AE04543E796C114AD12B2292`, "Raspberry Pi Downloads Signing Key" (made
+      2025-11-24, it signs the images since 2026-09-15 at least). Not confirmed: that the key is
+      Raspberry Pi's. It is only on the public key servers; the key their site publishes is an older
+      one (`54C3DD61...`), which has not signed it
+- [x] `provision/image/base.env`; the new image's `config.txt` compared byte for byte with
+      `provision/tests/fixtures/config.txt.stock`: the same, so both fixtures stay; the fixtures'
+      README (2026-12-29)
+- [x] The documents that name the base: `docs/provisioning.md` ("The ready-made image"), the example
+      in `docs/cli.md` (`docs/release.md` gets its line with the release)
+- [x] `just lint-ansible`, `just check-converge`, `just check-install`, `just check-container`: passed
+      (2026-12-29). `just check` stops on this Mac at `shellcheck` 0.12.0, which came after T80's
+      checks and warns about scripts nobody changed (T82). Everything before it passed, `shellcheck`
+      0.11.0 (what CI has) finds nothing, and the checks after it passed on their own
+- [x] A release built, `just image` and `just image-test` on it, from a folder with only its files
+      (2026-12-29): 661,104,696 bytes packed, 3,611,295,744 unpacked (the release's own values will
+      differ); the first start without a network brought every component up
+- [x] In the built image (2026-12-29), against 1.2.1's published one: the same 32 packages moved and
+      nothing else, none added or removed; `sudo` 1.9.16p2-3+deb13u9, `wpasupplicant`
+      2.10-24+rpt3+deb13u2, `dbus` 1.16.6-0+deb13u1, `libc6` 2.41-12+rpt2+deb13u6, `passwd`
+      4.17.5-0+deb13u1; `apt` has nothing newer for any package that day. No new account and no new
+      group (`/etc/passwd` is the same, byte for byte), so FIBER Setup's list needs nothing
+- [x] The version number: 1.3.0 (the maintainer, 2026-12-29). New since
+      `v1.2.1`: this base; Node-RED 5.0.12, its dashboard 1.39.0 and the concentrator daemon 4.7.2, which
+      an update moves on a FIBER in use (T79); other nodes are served while one pairs (T53); the
+      Rust libraries, and a number or `true` in quotes refused in `platform.yaml` (T80)
+- [x] A checklist for one session with a FIBER with a RAK5146 card, for the maintainer (below)
+- [x] Debian's security updates on a FIBER: nothing installs them; the choices are D39 (proposed
+      only, nothing built)
+- [x] The step by hand for the system's updates (D39), 2026-12-29: `docs/provisioning.md` ("The
+      system's own updates"), with a line in the README, `docs/cli.md` and `docs/release.md` (the newest
+      base before every release). Tried on 1.2.1's published image in a container, every component on:
+      32 packages moved, `apt` asked nothing, every service up after a restart, an apply changed
+      nothing. `initramfs-tools` failed there at first, as a container has no disk for `/` (`MODULES=most`
+      and `dpkg --configure -a` finished it); a FIBER has one, and the session shows it (step 8)
+- [ ] The bench build and its image made again after T82, the container tests repeated
+- [ ] The test on the FIBER, confirmed by the maintainer (no version change, tag or release before)
+- [ ] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
+      of their own before it (`99795fe`); CI green
+- [ ] The release, as T73: the version commit, CI, the dry run, the tag, the files checked;
+      `docs/release.md`
+- [ ] For FIBER Setup, which is not changed from here: the version, `SHA256SUMS`, the image's packed
+      and unpacked size, the sha256 of the unpacked image, whether `provision/components.yaml`
+      changed, new system accounts
+
+**The session on the FIBER.** It erases the FIBER twice. Needed: a RAK5146 card with its antenna, a
+LoRaWAN device that takes a downlink, 2 TOWER nodes, Wi-Fi and an Ethernet cable. The build under
+test is `1.3.0-bench.1`, in `target/t81/bench/` (the program in it still says 1.2.1).
+
+First the update, from 1.2.1:
+
+1. Write 1.2.1 with FIBER Setup 1.4.1, every component on, the card chosen (the bench unit runs
+   `1.2.2-bench.1`, so an update from there would not be this test). Pair both nodes, add the card's
+   gateway and the device in ChirpStack, deploy a flow of your own in Node-RED. Write down `fiber
+   firmware status`, `fiber radio nodes` and the gateway's ID.
+2. On the computer, in `target/t81/bench/releases`: `python3 -m http.server 8000`. On the FIBER:
+   `sudo env FIBER_RELEASES_URL=http://COMPUTER:8000 fiber platform update --to 1.3.0-bench.1`. It
+   ends with 0.
+3. `fiber platform status`: every component up. `sudo fiber platform apply`: nothing changed.
+4. Node-RED: 5.0.12 in its menu, the same login, your flow there and running, the dashboard opens.
+5. Both bridges: `fiber firmware status` shows other images than in step 1, and both answer. Both
+   nodes are heard without pairing again: 10 clicks each.
+6. ChirpStack: the gateway is seen again within a minute, one uplink, one downlink. The new daemon
+   runs: `systemctl status fiber-concentratord` names 4.7.2.
+7. Restart the FIBER: steps 3, 5 and 6 hold.
+8. The system's updates by hand (D39): this FIBER still has the packages of 2026-12-05. Over SSH on
+   Wi-Fi: `sudo apt update && sudo apt full-upgrade`, then a restart. SSH stays through it, or can be
+   opened again; `dpkg --audit` prints nothing; steps 3 to 6 hold.
+
+Then the new image:
+
+9. Write `target/t81/bench/image/*.img.xz` with FIBER Setup as your own image, with **no component
+   chosen**. With one chosen, FIBER Setup's script would install 1.2.1 over it, the release it names.
+10. The FIBER comes up on Wi-Fi, SSH answers, `df -h /` shows the whole eMMC. `cat
+   /etc/fiber/image.json` names `raspios-lite-arm64-2026-12-24`.
+11. Without the internet, if you can: put the seed (`docs/provisioning.md`, "The seed", with
+    `chirpstack: true` and the card) into `/boot/firmware/fiber-seed.yaml` and run `sudo bash
+    /opt/fiber/install.sh`. Every component comes up, and steps 4 to 6 hold (pair the nodes and add
+    the gateway anew).
+12. The network: Wi-Fi back after a restart and after the access point was off for a minute; then the
+    Ethernet cable in (an address, SSH through it), Wi-Fi off, the cable out and in again; the
+    address on the display is right each time. `sudo` takes the login's password.
+
+- Needs: a FIBER with a RAK5146 card for the test (the same session as T79's and T80's open steps).
+- Done when: a release stands on Raspberry Pi OS Lite of 2026-12-24, tried on a FIBER, and FIBER
+  Setup's side has what it needs to name it.
+
+### T82. The shell scripts under `shellcheck` 0.12 (M0)
+
+State (2026-12-29): started; the maintainer wants it before the session on the FIBER, so that `just
+check` passes on this Mac again. `install.sh` changes with it, so T81's bench build and its image are
+made again after it. Next: the scripts, then the checks.
+
+Found on 2026-12-29 (T81): Homebrew moved this Mac's `shellcheck` to 0.12.0 on 2026-12-24, and `just
+check` stops there with 28 warnings in scripts that did not change: 27 of a new check, SC2337 (`cmd |
+grep -q` under `pipefail`: when `grep` leaves early, `cmd` can fail with it), and one SC2115
+(`provision/image/build.sh`, `"$root"/run/*`). CI has 0.11.0 and is clean. None is known to have
+failed: what is piped is a few lines, written at once. But 6 of them are `! cmd | grep -q ...` in the
+converge test, "this port is closed": there the race would let the test pass with the port open.
+
+- [ ] `provision/install.sh` and `install-test.sh`: the package's state read without a pipe;
+      `image-test.sh` and `converge-test.sh`: `grep -q ... < <(...)`, and where the command's own exit
+      status counts (`fiber ...`), its output read first; `${root:?}` in `build.sh`
+- [ ] `just check` with 0.12; `shellcheck` 0.11 on the same files
+- [ ] `just check-install`, `just check-converge`, `just check-container`, and the image built and
+      started with the new `build.sh` and `install.sh`
+- [ ] Committed at the maintainer's word, CI green
+
+- Done when: `just check` passes with `shellcheck` 0.11 and 0.12.
+
 ### T32. A ready-made image (M7)
 
 State (2026-11-23): every step done. Left for the "Done when": a first start on a network without
@@ -1330,7 +1460,7 @@ again and brought up to date before the first one is ticked.
 
 ### M0. Foundations and bench checks
 
-Its tasks, T1 to T3 and T80, are in progress or done; T74 is ahead.
+Its tasks, T1 to T3, T80 and T82, are in progress or done; T74 is ahead.
 
 #### T74. Renovate keeps the locks current (D33) (M0)
 
@@ -1373,7 +1503,35 @@ Done when: a FIBER written with every box ticked reaches `state=ok` by itself, a
 that blocks NTP; a second `apply` changes nothing; no service ever answers with a default
 password; update and rollback work.
 
-Its tasks, T4 to T12, are in progress or done.
+Its tasks, T4 to T12, are in progress or done; T83 is ahead.
+
+#### T83. Debian's updates install themselves (D39) (M1)
+
+D39 (2026-12-29), choice 1, its second step. Today a FIBER keeps the packages of its image until
+somebody runs `apt`; from 1.3.0 that step is documented. This task lets the FIBER do it at night.
+`unattended-upgrades` is Debian's own tool for it (2.12 in trixie, 7 packages with what it needs). Its
+default takes Debian and Debian's security source only, and so misses glibc and `wpasupplicant`, which
+come from Raspberry Pi's archive.
+
+- [ ] The setting written in `docs/provisioning.md` and `docs/cli.md` first: its name (proposed:
+      `updates.security`), on to begin with, one line in `platform.yaml` turns it off
+- [ ] The `base` role: the package, one drop-in of ours in `/etc/apt/apt.conf.d/` (on the footprint
+      list) with the sources (Debian's security source and Raspberry Pi's archive), what stays out (the
+      kernel, the boot firmware and the bootloader, Node.js, ChirpStack), the hour, and no restart of
+      the FIBER by itself. Turned off, `disable` and `uninstall` take it back
+- [ ] What restarts by itself is measured: how long Wi-Fi, MQTT and SSH are away, on Wi-Fi and on
+      Ethernet; the programs that keep an old library until they restart
+- [ ] `fiber doctor` says when a restart is due (`/run/reboot-required`) and when the last upgrade
+      failed
+- [ ] A power cut in the middle of an upgrade, tried on the bench: what is left, and what puts it right
+- [ ] Without the internet it stays quiet, and it never holds up an apply (both take `apt`'s lock)
+- [ ] The packages are in the ready-made image; the converge test turns it on and off; an upgrade of
+      an older image in a container
+- [ ] FIBER Setup and the docs site told
+
+- Needs: T81 (the documented step).
+- Done when: a FIBER with an older image has its security updates the next morning with every
+  component up, and one line turns it off.
 
 ### M2. The agent's core and the south bridge
 
@@ -3904,6 +4062,44 @@ gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_R
 None open.
 
 ## Decisions done
+
+- **D39. Who installs Debian's security updates on a FIBER?** (T81) Today nobody. Read on 2026-12-29 in
+  the code, the documents and the images: `apt-daily` and `apt-daily-upgrade` start every day and do
+  nothing (no `APT::Periodic` setting, no `unattended-upgrades`), and an apply installs only the
+  packages that are missing. So `fiber platform update` moves Node-RED, its dashboard and the
+  concentrator daemon, and never Mosquitto, Redis, Node.js, ChirpStack or the system. What counts:
+  - **Two sources.** 32 packages (112 MB) wait for 1.2.1's image today: 12 in Debian's security source
+    (`sudo`, D-Bus, shadow, Samba), 20 in Raspberry Pi's archive, glibc and `wpasupplicant` with their
+    security fixes among them. That archive has no part for security alone, and its versions sort above
+    Debian's, so Debian's own setting for security updates misses those two.
+  - **Restarts of services.** Mosquitto, Redis, ChirpStack, SSH, Bluetooth, NetworkManager and
+    `wpa_supplicant` restart when they are upgraded (their packages' scripts), so Wi-Fi and MQTT drop
+    for a moment. D-Bus asks for a restart of the FIBER. A new OpenSSL or glibc is used by a running
+    program only once that restarts.
+  - **The kernel** comes from Raspberry Pi's archive too and runs only after a restart. An update to a
+    newer kernel has not been tried on a FIBER yet.
+  - **Without the internet** `apt` brings nothing: only a newer image does, which erases the FIBER.
+  - **Power.** A FIBER without a battery that loses power in the middle of an upgrade can be left with
+    packages half installed.
+  - **The law.** The EU's Cyber Resilience Act applies from 2027-12-11 and asks for automatic security
+    updates, on to begin with and easy to turn off, "where applicable" (Annex I, part I, 2(c)). Whether
+    and how that holds for the FIBER is a lawyer's question.
+
+  Choices:
+  1. **(Recommended)** In two steps. With the next release: a documented step by hand (`sudo apt
+     update && sudo apt full-upgrade`, then a restart), and the newest base in every release. Then a
+     task of its own: `unattended-upgrades` behind a setting that is on to begin with, from Debian's
+     security source and Raspberry Pi's archive, without the kernel, the boot firmware, NodeSource and
+     ChirpStack, at night, never restarting the FIBER by itself; `fiber doctor` says when a restart is
+     due. What it costs: NetworkManager and Bluetooth move without a test of ours, and Wi-Fi drops for
+     a moment.
+  2. `unattended-upgrades` with Debian's own settings: the least to build, but it misses glibc,
+     `wpasupplicant`, OpenSSL and the kernel.
+  3. The step by hand alone: nothing moves by itself, and most FIBERs would never get an update.
+  4. An upgrade while the image is built: it helps only new FIBERs, and on a fresh base it does nothing
+     (0 packages on 2026-12-29); moving the base does the same with what Raspberry Pi has tested.
+  **Answered (2026-12-29):** choice 1. The step by hand is documented with 1.3.0 (T81); the automatic
+  updates are T83.
 
 - **D38. Does T53's "Done when" hold, with a click lost right after another node pairs?** (T53, T76)
   On the bench (2026-12-18) nothing was lost in a pairing window or a handshake, over 18 pairings.

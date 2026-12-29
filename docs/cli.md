@@ -436,7 +436,9 @@ Updating from release 1.2.0 to 1.3.0, with its installer.
 
 The check proves that the installer is whole, not who made it: both come from the same place,
 GitHub's release page, over HTTPS. Its exit status is the installer's (0, 10, 20,
-[`provisioning.md`](provisioning.md)). A release that is current already is left alone.
+[`provisioning.md`](provisioning.md)). A release that is current already is left alone. Debian's
+packages stay as they are: they are updated with `apt` ([`provisioning.md`](provisioning.md), "The
+system's own updates").
 
 ### `fiber platform rollback`
 
@@ -479,7 +481,7 @@ belongs to one FIBER (`/etc/fiber/secrets`, `/etc/fiber/platform.yaml`, the last
 platform's log). `provision/image/build.sh` runs it in the image's chroot; it needs root.
 
 ```
-# fiber platform image --base raspios-lite-arm64-2026-12-05
+# fiber platform image --base raspios-lite-arm64-2026-12-24
 common: up, 3 changes
 base: in the image, 4 changes
 mosquitto: in the image, 6 changes
