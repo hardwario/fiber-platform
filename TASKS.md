@@ -967,8 +967,20 @@ makes moving the pin a procedure and not an adventure.
 
 ### T77. Where the FIBER's radio loses 20 dB against a Core Module (M5)
 
-State (2026-12-23): the firmware is cleared (below); waits for the bench. 2026-12-18, 11:50:
-started. The maintainer has put a completely different antenna on
+State (2026-12-27): **`JP16` is soldered turned by 180 degrees, by both of its marks**, the notch
+and the slit; not measured yet, and not yet shown to be the 20 dB. The maintainer's first photo of
+the jack against Molex's drawing SD-73412-011: Molex moved the notch without a new part number. Up
+to revision C18 (2021-04-06) the notch is on the signal's side and the other three corners are
+square; from revision D (2022-07-20, "updated for new mold", PCN 511407) it is on the side away from
+the signal and the other three are round (R 0.2 mm). The photo shows round corners, so the new mold,
+and the notch on R63's side: the signal's tab is then on the ground pad, and R63 on the shell. The
+second photo shows the slit in the gold ring, which is on the signal's side in both molds: it is on
+the side away from R63. In the tape both molds lie the same way (the signal to the sprocket holes),
+so a machine that goes by the tape puts both right; a hand, or a check, that goes by the notch drawn
+in the EAGLE library (the old one) turns the new one. The maintainer remembers the same from
+CHESTER-U1. Next: a quick look with the meter, the jack turned, and T76's levels measured again.
+
+2026-12-18, 11:50: started. The maintainer has put a completely different antenna on
 the north bridge's jack (the "Antenna" answer, 11:45). The FIBER's side with it: A (20 cm) -56 to
 -57 dBm, B (5 cm) -57 dBm, 9 uplinks each: about 7 dB better than the antenna of T76, still
 about 12 dB under the -45 dBm a Core Module gets from the other. Both ways with node B as
@@ -993,7 +1005,8 @@ wired as DS14084's low output power configuration (figure 13). The bench agrees:
 states only this one sends, the PA's steps come out right, and receiving loses 9 dB less than
 sending, so its path is not the wrong one either (the receive state itself was never swept).
 Four things ST asks for are missing, none of them a matter of level: T78. The jack: `JP16`'s pads
-are Molex's (the signal on the notch's side, facing R63), but the signal's pad and the ground pad
+are Molex's (the signal faces R63; which side the notch belongs on depends on the mold, see the
+state above), but the signal's pad and the ground pad
 across from it are the same size, so a jack soldered turned by 180 degrees looks right, puts the
 antenna's pin on ground and the radio's line on the shell, and would lose about the same both
 ways with any antenna. Not known whether it is so on this unit. The same day, the whole path in the
@@ -1024,10 +1037,18 @@ Radio Dongle gets.
 - [x] The firmware's radio settings and the module's wiring read again against ST's sources (the
       desk, no hardware; asked for on 2026-12-23): they match (the state above); what ST asks for
       besides is T78
-- [ ] `JP16` itself, the FIBER off and the antenna unplugged: the notch in the corner of the
-      jack's body on R63's side, not away from it; with a meter, the jack's centre pin to R63
-      about 0 Ω, R63 about 0 Ω across, the centre pin to the shell not 0 Ω (if it is, R63 is
-      lifted and it is measured again: the module's own filter may have a path to ground)
+- [x] The notch's side, from Molex's drawing in three revisions (C14, C18 and D, the Wayback
+      Machine) and the maintainer's photo (2026-12-27): the state above
+- [ ] `JP16` with a meter, the FIBER off and the antenna unplugged: the centre pin to the shell.
+      Open: the jack is right, and the loss is elsewhere. About 0 Ω: turned, or the module's own
+      filter has a path to ground; R63 off, and measured again: still about 0 Ω is turned, open is
+      right. The centre pin to R63 says nothing: a turned jack reads 0 Ω there too, through ground
+- [x] The slit in the gold ring, on the signal's side in both molds, so it belongs on R63's side:
+      it is on the other side (the maintainer's second photo, 2026-12-27)
+- [ ] The jack turned (the new mold's notch away from R63) or a new one, R63 back,
+      and T76's levels measured again both ways
+- [ ] Every FIBER built so far looked at, by the slit and not by the notch (the maintainer asked a
+      colleague for it on 2026-12-27): how many are turned, written here
 - [ ] The PA's supply with an oscilloscope, no RF equipment needed: TP87 (`VDDPA`, `VDDRF1V55`)
       about 1.55 V while the radio works, TP91 (`VR_PA`, `BIAS_LP`) up to 1.35 V while it sends
       (RM0453, "Transmitter low output power")
@@ -1116,8 +1137,8 @@ stand-ins for the daemon and the forwarder):
 
 State (2026-12-24): started at the maintainer's word ("update also rust libraries"). Written: the
 five locks, `serde-saphyr` 3.1, a test and a line in the documents. The parts of `just check` and the
-container tests pass. Committed and pushed at the maintainer's word; its CI run is to be looked at.
-Waits for both new images on a FIBER.
+container tests pass. Committed and pushed at the maintainer's word (`7d1fe07`), CI green
+(51562690180). Waits for both new images on a FIBER.
 
 By hand, ahead of Renovate (T74). `cargo audit` finds no known vulnerability in any lock, so this is
 upkeep, not a repair. What `cargo update` offers on 2026-12-24: about 45 libraries, none yanked, all
