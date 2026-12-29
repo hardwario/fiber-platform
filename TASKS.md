@@ -1188,8 +1188,8 @@ this tree, its first start without a network passed, its packages and accounts a
 bench build `1.3.0-bench.1` and its image are in `target/t81/bench/`, and that image's first start
 passed too. The maintainer's answers the same day: the release is 1.3.0; T81 is committed and pushed
 now; D39 is choice 1; T82 is done before the session, so the bench build and its image are made
-again after it (`install.sh` changes). The step by hand is documented. Running: T82's checks, with the
-new bench build. Next: CI on the pushed commit, then the session on the FIBER.
+again after it (`install.sh` changes). The step by hand is documented, and the new
+bench build is ready; CI is green on the pushed commits. Next: the session on the FIBER.
 
 - [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
       name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
@@ -1228,10 +1228,11 @@ new bench build. Next: CI on the pushed commit, then the session on the FIBER.
       32 packages moved, `apt` asked nothing, every service up after a restart, an apply changed
       nothing. `initramfs-tools` failed there at first, as a container has no disk for `/` (`MODULES=most`
       and `dpkg --configure -a` finished it); a FIBER has one, and the session shows it (step 8)
-- [ ] The bench build and its image made again after T82, the container tests repeated
+- [x] The bench build and its image made again with T82's changes (2026-12-29): in
+      `target/t81/bench/`, the image's sha256 `f21fc0d5...`; its first start without a network passed
 - [ ] The test on the FIBER, confirmed by the maintainer (no version change, tag or release before)
-- [ ] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
-      of their own before it (`99795fe`); CI green
+- [x] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
+      of their own before it (`99795fe`, `110a7a3`); CI green (52553903483)
 - [ ] The release, as T73: the version commit, CI, the dry run, the tag, the files checked;
       `docs/release.md`
 - [ ] For FIBER Setup, which is not changed from here: the version, `SHA256SUMS`, the image's packed
@@ -1284,7 +1285,9 @@ Then the new image:
 
 State (2026-12-29): started; the maintainer wants it before the session on the FIBER, so that `just
 check` passes on this Mac again. `install.sh` changes with it, so T81's bench build and its image are
-made again after it. Next: the scripts, then the checks.
+made again after it. The scripts are changed, `just check` passes, the bench build and its image are made
+again, the converge test passes. Committed and pushed at the maintainer's word; its CI run is to be
+looked at.
 
 Found on 2026-12-29 (T81): Homebrew moved this Mac's `shellcheck` to 0.12.0 on 2026-12-24, and `just
 check` stops there with 28 warnings in scripts that did not change: 27 of a new check, SC2337 (`cmd |
@@ -1293,12 +1296,13 @@ grep -q` under `pipefail`: when `grep` leaves early, `cmd` can fail with it), an
 failed: what is piped is a few lines, written at once. But 6 of them are `! cmd | grep -q ...` in the
 converge test, "this port is closed": there the race would let the test pass with the port open.
 
-- [ ] `provision/install.sh` and `install-test.sh`: the package's state read without a pipe;
+- [x] `provision/install.sh` and `install-test.sh`: the package's state read without a pipe;
       `image-test.sh` and `converge-test.sh`: `grep -q ... < <(...)`, and where the command's own exit
       status counts (`fiber ...`), its output read first; `${root:?}` in `build.sh`
-- [ ] `just check` with 0.12; `shellcheck` 0.11 on the same files
-- [ ] `just check-install`, `just check-converge`, `just check-container`, and the image built and
-      started with the new `build.sh` and `install.sh`
+- [x] `just check` with 0.12; `shellcheck` 0.11 on the same files: clean (2026-12-29)
+- [x] `just check-install`, `just check-container` (2026-12-29)
+- [x] The image built and started with the new `build.sh` and `install.sh` (2026-12-29)
+- [x] `just check-converge` (2026-12-29)
 - [ ] Committed at the maintainer's word, CI green
 
 - Done when: `just check` passes with `shellcheck` 0.11 and 0.12.

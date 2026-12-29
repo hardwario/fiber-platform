@@ -100,8 +100,8 @@ grep -q '^mosquitto: up, ' /tmp/install.out || fail "the install did not bring M
 grep -q '^chirpstack: off' /tmp/install.out || fail "the install did not turn ChirpStack off"
 systemctl is-active --quiet mosquitto || fail "Mosquitto does not run"
 systemctl is-enabled --quiet mosquitto || fail "Mosquitto does not start with the FIBER"
-ss -ltnH | grep -q '127.0.0.1:1883 ' || fail "Mosquitto does not listen on 127.0.0.1:1883"
-! ss -ltnH | grep -q '0.0.0.0:1883 ' || fail "Mosquitto listens on the network"
+grep -q '127.0.0.1:1883 ' < <(ss -ltnH) || fail "Mosquitto does not listen on 127.0.0.1:1883"
+! grep -q '0.0.0.0:1883 ' < <(ss -ltnH) || fail "Mosquitto listens on the network"
 mosquitto_sub -h 127.0.0.1 -t fiber/test -C 1 -W 5 > /tmp/sub.out &
 sub=$!
 sleep 1
@@ -196,9 +196,9 @@ say "7. Mosquitto's listener for the network, with the login from the seed"
 sed -i 's/^    lan: false/    lan: true /' /etc/fiber/platform.yaml
 expect 0 fiber platform apply
 listening() { ss -ltnH | awk '{print $4}'; }
-listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):1884$' || fail "Mosquitto does not listen on 1884 for the network: $(listening)"
-listening | grep -qx '127.0.0.1:1883' || fail "Mosquitto does not listen on 127.0.0.1:1883"
-! listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):1883$' || fail "port 1883 is open to the network"
+grep -qE '^(0\.0\.0\.0|\*|\[::\]):1884$' < <(listening) || fail "Mosquitto does not listen on 1884 for the network: $(listening)"
+grep -qx '127.0.0.1:1883' < <(listening) || fail "Mosquitto does not listen on 127.0.0.1:1883"
+! grep -qE '^(0\.0\.0\.0|\*|\[::\]):1883$' < <(listening) || fail "port 1883 is open to the network"
 [ "$(stat -c '%U %a' /etc/mosquitto/fiber-passwd)" = "mosquitto 600" ] || fail "the password file is not Mosquitto's alone"
 ! mosquitto_pub -h 127.0.0.1 -p 1884 -t fiber/test -m x 2> /dev/null || fail "port 1884 takes a message without a login"
 mosquitto_pub -h 127.0.0.1 -p 1884 -u pi -P "a secret" -t fiber/test -m x || fail "port 1884 refuses the login from the seed"
@@ -219,8 +219,8 @@ cp /etc/hosts /root/hosts.saved
 echo "127.0.0.1 $name.local fiber-renamed.local" >> /etc/hosts
 sed -i 's/^    tls: false/    tls: true /' /etc/fiber/platform.yaml
 expect 0 fiber platform apply
-listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):8883$' || fail "Mosquitto does not listen on 8883 for the network: $(listening)"
-listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):1884$' || fail "port 1884 closed when TLS was turned on"
+grep -qE '^(0\.0\.0\.0|\*|\[::\]):8883$' < <(listening) || fail "Mosquitto does not listen on 8883 for the network: $(listening)"
+grep -qE '^(0\.0\.0\.0|\*|\[::\]):1884$' < <(listening) || fail "port 1884 closed when TLS was turned on"
 [ "$(stat -c '%U %a' /etc/fiber/secrets/mqtt-ca.key)" = "root 600" ] || fail "the authority's key is not root's alone"
 [ "$(stat -c '%U %G %a' "$key")" = "root mosquitto 640" ] || fail "Mosquitto's key is readable by others"
 systemctl is-enabled --quiet fiber-mqtt-cert.timer || fail "the certificate's timer is not turned on"
@@ -258,7 +258,7 @@ tls -h "$name.local" -u pi -P "another secret" || fail "port 8883 refuses the lo
 say "7f. A renamed FIBER gets a certificate for its new name"
 hostname fiber-renamed
 systemctl start fiber-mqtt-cert.service
-openssl x509 -in "$crt" -noout -ext subjectAltName | grep -q 'DNS:fiber-renamed.local' ||
+grep -q 'DNS:fiber-renamed.local' < <(openssl x509 -in "$crt" -noout -ext subjectAltName) ||
     fail "the certificate is not for the new name: $(openssl x509 -in "$crt" -noout -ext subjectAltName)"
 wait_for 10 tls -h fiber-renamed.local -u pi -P "another secret" || fail "port 8883 refuses the new name"
 hostname "$name"
@@ -268,7 +268,7 @@ tls -h "$name.local" -u pi -P "another secret" || fail "port 8883 refuses the na
 say "7g. Without TLS, port 8883 closes and the timer stops; the certificates stay"
 sed -i 's/^    tls: true /    tls: false/' /etc/fiber/platform.yaml
 expect 0 fiber platform apply
-! listening | grep -qE ':8883$' || fail "port 8883 still listens"
+! grep -qE ':8883$' < <(listening) || fail "port 8883 still listens"
 ! systemctl is-enabled --quiet fiber-mqtt-cert.timer || fail "the certificate's timer is still turned on"
 ! systemctl is-active --quiet fiber-mqtt-cert.timer || fail "the certificate's timer still runs"
 [ -s /etc/fiber/mqtt-ca.crt ] && [ -s "$crt" ] || fail "the certificates were removed"
@@ -279,12 +279,12 @@ fiber platform enable node-red
 expect 0 fiber platform apply
 systemctl is-active --quiet nodered || fail "Node-RED does not run"
 wait_for 60 curl -fs -o /dev/null http://127.0.0.1:1880/auth/login || fail "Node-RED does not answer on port 1880"
-curl -fs http://127.0.0.1:1880/auth/login | grep -q '"type":"credentials"' || fail "Node-RED's editor does not ask for a login"
+grep -q '"type":"credentials"' < <(curl -fs http://127.0.0.1:1880/auth/login) || fail "Node-RED's editor does not ask for a login"
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:1880/flows)" = 401 ] || fail "the flows can be read without the login"
 token=$(curl -fs -d client_id=node-red-admin -d grant_type=password -d scope='*' -d username=pi \
     --data-urlencode 'password=a secret' http://127.0.0.1:1880/auth/token |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])') || fail "Node-RED refuses the login from the seed"
-curl -fs -H "Authorization: Bearer $token" http://127.0.0.1:1880/flows | grep -q '"fiber-in"' || fail "the flow to start from is not there"
+grep -q '"fiber-in"' < <(curl -fs -H "Authorization: Bearer $token" http://127.0.0.1:1880/flows) || fail "the flow to start from is not there"
 [ "$(stat -c '%U %a' /var/lib/node-red/settings.js)" = "nodered 640" ] || fail "settings.js is readable by others"
 grep -qF "\"version\": \"$(pinned node_red)\"" /usr/lib/node_modules/node-red/package.json ||
     fail "Node-RED is not the pinned version"
@@ -292,7 +292,7 @@ grep -qF "\"version\": \"$(pinned node_red)\"" /usr/lib/node_modules/node-red/pa
 grep -qF "\"version\": \"$(pinned node_red_dashboard)\"" \
     /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/package.json ||
     fail "the dashboard is not the pinned version"
-curl -fs -H "Authorization: Bearer $token" http://127.0.0.1:1880/flows | grep -q '"fiber-ui-page"' ||
+grep -q '"fiber-ui-page"' < <(curl -fs -H "Authorization: Bearer $token" http://127.0.0.1:1880/flows) ||
     fail "the dashboard's page is not in the flow to start from"
 dashboard() { curl -s -o /dev/null -w '%{http_code}' "$@" http://127.0.0.1:1880/dashboard/thermometers; }
 wait_for 30 test "$(dashboard -u 'pi:a secret')" = 200 || fail "the dashboard does not answer with the login: $(dashboard -u 'pi:a secret')"
@@ -329,13 +329,15 @@ grep -qE '^Power       PoE, input 1[12]\.[0-9]{2} V, battery 4\.[01][0-9] V$' /t
 grep -q '^Ports       1 2 3 4 5 6 7 8 on$' /tmp/status.out || fail "fiber status does not show the ports"
 # Two ports: two requests from one command, each with its own id.
 [ "$(fiber ports off 3 4)" = "Ports       1 2 5 6 7 8 on, 3 4 off" ] || fail "fiber ports off 3 4"
-mosquitto_sub -h 127.0.0.1 -t fiber/ports/3 -C 1 -W 5 | grep -q '"power":false' || fail "fiber/ports/3 does not say off"
+grep -q '"power":false' < <(mosquitto_sub -h 127.0.0.1 -t fiber/ports/3 -C 1 -W 5) || fail "fiber/ports/3 does not say off"
 [ "$(fiber ports on)" = "Ports       1 2 3 4 5 6 7 8 on" ] || fail "fiber ports on"
 fiber leds amber port2 --blink 500 500
-fiber leds | grep -q '^port2       set$' || fail "fiber leds does not show port2 set"
+leds=$(fiber leds) || fail "fiber leds ended with $?"
+grep -q '^port2       set$' <<< "$leds" || fail "fiber leds does not show port2 set"
 fiber leds auto
 expect 1 fiber leds yellow port2
-fiber firmware | grep -q '^South       running' || fail "fiber firmware"
+firmware=$(fiber firmware) || fail "fiber firmware ended with $?"
+grep -q '^South       running' <<< "$firmware" || fail "fiber firmware"
 kill "$agent_pid"
 agent_gone() {
     local code=0
@@ -378,7 +380,7 @@ wait "$watcher" || true
 systemctl is-active --quiet chirpstack-sqlite || fail "ChirpStack does not run"
 systemctl is-enabled --quiet chirpstack-sqlite || fail "ChirpStack does not start with the FIBER"
 systemctl is-active --quiet redis-server || fail "Redis does not run"
-! listening | grep -qE '^(0\.0\.0\.0|\*|\[::\]):6379$' || fail "Redis listens on the network"
+! grep -qE '^(0\.0\.0\.0|\*|\[::\]):6379$' < <(listening) || fail "Redis listens on the network"
 [ "$(stat -c %a /etc/fiber/secrets/chirpstack-api-key)" = 600 ] || fail "the API key is not root only"
 grep -q '^eyJ' /etc/fiber/secrets/chirpstack-api-key || fail "the API key is not a token"
 [ ! -e /run/fiber/platform/chirpstack-password ] || fail "the password file was left behind"
@@ -393,9 +395,9 @@ daemon=/opt/fiber/concentratord/$(pinned concentratord)/chirpstack-concentratord
 [ "$(systemctl show -P LoadState fiber-mqtt-forwarder.path)" = loaded ] || fail "the forwarder's path unit is not loaded"
 [ "$(systemctl show -P Triggers fiber-mqtt-forwarder.path)" = chirpstack-mqtt-forwarder.service ] ||
     fail "the path unit does not start the forwarder"
-systemctl show fiber-mqtt-forwarder.path | grep -q '/run/fiber-concentratord/command' ||
+grep -q '/run/fiber-concentratord/command' < <(systemctl show fiber-mqtt-forwarder.path) ||
     fail "the path unit does not watch the daemon's command socket"
-systemctl show -P Wants fiber-concentratord | grep -qw fiber-mqtt-forwarder.path ||
+grep -qw fiber-mqtt-forwarder.path < <(systemctl show -P Wants fiber-concentratord) ||
     fail "the concentrator daemon does not bring the forwarder's path unit"
 grep -q 'SYSTEMD_WANTS}+="fiber-concentratord.service"$' /etc/udev/rules.d/99-fiber-rak5146.rules ||
     fail "the udev rule starts more than the concentrator daemon"
@@ -412,7 +414,7 @@ done
 say "9a. A gateway on the network reaches ChirpStack through the Gateway Bridge, on UDP 1700"
 systemctl is-active --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge does not run"
 systemctl is-enabled --quiet chirpstack-gateway-bridge || fail "the Gateway Bridge does not start with the FIBER"
-udp_listening() { ss -lunH | awk '{print $4}' | grep -qE '^(0\.0\.0\.0|\*|\[::\]):1700$'; }
+udp_listening() { grep -qE '^(0\.0\.0\.0|\*|\[::\]):1700$' < <(ss -lunH | awk '{print $4}'); }
 wait_for 10 udp_listening || fail "the Gateway Bridge does not listen on UDP 1700 for the network"
 # A gateway made up here sends a frame until ChirpStack has it, under the region's prefix. Then
 # ChirpStack refuses the gateway, which it does not know (seen on a FIBER: "Getting gateway
@@ -421,8 +423,8 @@ since=$(date '+%Y-%m-%d %H:%M:%S')
 gateway_heard() {
     [ "$(python3 /tests/udp-gateway.py 127.0.0.1 1700 0f1be00000000001)" = ok ] || return 1
     sleep 1
-    journalctl -u chirpstack-sqlite --since "$since" --no-pager |
-        grep -q 'Message received from gateway .*topic=eu868/gateway/0f1be00000000001/event/up'
+    grep -q 'Message received from gateway .*topic=eu868/gateway/0f1be00000000001/event/up' \
+        < <(journalctl -u chirpstack-sqlite --since "$since" --no-pager)
 }
 wait_for 20 gateway_heard ||
     fail "ChirpStack did not get the gateway's frame: $(journalctl -u chirpstack-gateway-bridge --since "$since" --no-pager)"
@@ -488,7 +490,7 @@ fiber firmware chip south 2> /tmp/chip.err && fail "fiber firmware chip ran besi
 grep -q 'is in use by another program' /tmp/chip.err || fail "fiber firmware chip does not see the agent's lock: $(cat /tmp/chip.err)"
 thermometer_shown() { fiber thermometers > /tmp/thermometers.out 2>&1 && grep -q "^Port 3      28-0000034a5b1c  $1\$" /tmp/thermometers.out; }
 wait_for 15 thermometer_shown "21.44 °C" || fail "fiber thermometers: $(cat /tmp/thermometers.out)"
-mosquitto_sub -h 127.0.0.1 -t fiber/thermometers/28-0000034a5b1c -C 1 -W 5 | grep -q '"temperature":21.44' ||
+grep -q '"temperature":21.44' < <(mosquitto_sub -h 127.0.0.1 -t fiber/thermometers/28-0000034a5b1c -C 1 -W 5) ||
     fail "fiber/thermometers/28-0000034a5b1c does not have the reading"
 # The probe gives no readings: after three rounds, no reading.
 : > /run/fiber-test/w1/w1_bus_master3/28-0000034a5b1c/temperature
@@ -592,7 +594,8 @@ FIBER_NO_REBOOT=1 fiber platform update | tee /tmp/update.out
 [ "$(readlink /opt/fiber/current)" = "releases/$VERSION-update-test" ] || fail "the update did not make the test release current"
 [ "$(readlink /opt/fiber/previous)" = "releases/$VERSION" ] || fail "the release before is not previous"
 grep -q "^Updating from release $VERSION to $VERSION-update-test" /tmp/update.out || fail "the update did not say what it does"
-fiber platform status | grep -q "^Release  $VERSION-update-test, " || fail "status does not show the test release"
+status=$(fiber platform status) || fail "fiber platform status ended with $?"
+grep -q "^Release  $VERSION-update-test, " <<< "$status" || fail "status does not show the test release"
 agent_program() { readlink "/proc/$(systemctl show -p MainPID --value fiber-agent)/exe"; }
 [ "$(agent_program)" = "/opt/fiber/releases/$VERSION-update-test/bin/fiber" ] ||
     fail "the agent does not run the new program, but $(agent_program)"
@@ -602,7 +605,8 @@ FIBER_NO_REBOOT=1 fiber platform rollback | tee /tmp/rollback.out
 grep -q '^Done' /tmp/rollback.out || fail "the rollback did not apply"
 [ "$(agent_program)" = "/opt/fiber/releases/$VERSION/bin/fiber" ] ||
     fail "the agent does not run the program it was rolled back to, but $(agent_program)"
-fiber platform update --to "$VERSION" | grep -q "is the current one already" || fail "an update to the current release did something"
+update=$(fiber platform update --to "$VERSION") || fail "fiber platform update --to $VERSION ended with $?"
+grep -q "is the current one already" <<< "$update" || fail "an update to the current release did something"
 unset FIBER_RELEASES_URL
 
 say "Turning the agent and the base off: the agent stops, and its last will says so"

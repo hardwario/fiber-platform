@@ -25,7 +25,7 @@ case "$state" in
     running | degraded) echo "systemd: $state" ;;
     *) fail "systemd is $state: $(systemctl list-jobs --no-legend | head -5)" ;;
 esac
-if ip route 2> /dev/null | grep -q default; then
+if grep -q default < <(ip route 2> /dev/null); then
     fail "there is a default route: this test must run without a network"
 fi
 

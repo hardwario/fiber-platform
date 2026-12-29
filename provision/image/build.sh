@@ -157,7 +157,7 @@ EOF
 step "Nothing of one FIBER's, and no caches"
 chroot "$root" apt-get clean
 rm -rf "$root/tmp/fiber-release" "$root"/var/lib/apt/lists/* "$root"/var/tmp/* "$root/root/.cache" \
-    "$root/root/.npm" "$root/root/.ansible" "$root"/run/*
+    "$root/root/.npm" "$root/root/.ansible" "${root:?}"/run/*
 rm -f "$root"/etc/ssh/ssh_host_* "$root/var/lib/dbus/machine-id"
 # Empty, not `uninitialized` as in the base: no first boot, so no presets (see "The first start's
 # own jobs"); systemd makes the machine id at the first start.

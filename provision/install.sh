@@ -211,7 +211,7 @@ install_ansible() {
     step "4 of 6: Ansible"
     local package missing=0
     for package in ansible-core python3-apt python3-debian; do
-        dpkg-query -W -f='${Status}' "$package" 2> /dev/null | grep -q 'ok installed' || missing=1
+        [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2> /dev/null)" = installed ] || missing=1
     done
     if [ "$missing" -eq 0 ]; then
         say "It is installed already: $(ansible-playbook --version | head -n 1)"
