@@ -1228,10 +1228,12 @@ the first where this can happen after the first start.
 ### T85. Release 1.3.1: updates on a slow connection (M1)
 
 State (2026-12-30): started at the maintainer's word. New since `v1.3.0`: T84's second part. The base is the
-newest Raspberry Pi OS Lite (2026-12-24, looked up the same day), so it does not move.
+newest Raspberry Pi OS Lite (2026-12-24, looked up the same day), so it does not move. T84's second part is
+pushed (`10c8c9e`), its CI green. `just check` passed on the version change. Next: the version commit's
+CI and the dry run, then the tag.
 
 - [x] The version number: 1.3.1 (the maintainer, 2026-12-30)
-- [ ] T84's second part committed and pushed; CI green on it
+- [x] T84's second part committed and pushed; CI green on it (`10c8c9e`, 52762285333)
 - [ ] The version commit: 1.3.1 in `agent/Cargo.toml` and the lock file, the docs' examples; CI green on it
 - [ ] The dry run of the release workflow on it, green
 - [ ] The tag `v1.3.1`; the release published, its files and attestations checked
