@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3, T74, T80, T82 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83, T84 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -1127,51 +1127,13 @@ stand-ins for the daemon and the forwarder):
 - [x] `docs/provisioning.md` ("Sources"); the size in `components.yaml`: Node-RED 5.0.12 takes
       132 MB installed, 5.0.10 took 123 (a clean install of each in a container; 123 also on a FIBER
       in T12), so the component goes from 490 to 499 MB; the dashboard and the downloads as before
-- [ ] On a FIBER with a RAK5146 card: the update, the card's gateway back, an uplink and a downlink
+- [x] On a FIBER with a RAK5146 card (2026-12-29, T81's session): the update from 1.2.1, everything kept,
+      the card's gateway back on the daemon 4.7.2, frames of devices nearby heard, one test frame sent
+- [ ] An uplink and a downlink of a LoRaWAN device of ours (none was at hand)
 
 - Needs: a FIBER with the card for the last step.
 - Done when: a FIBER on 1.2.1 updated to these versions has every component up, its flows and its
   login as before, and the card's gateway running on the new daemon.
-
-### T80. The Rust libraries of 2026-12-24 (M0)
-
-State (2026-12-24): started at the maintainer's word ("update also rust libraries"). Written: the
-five locks, `serde-saphyr` 3.1, a test and a line in the documents. The parts of `just check` and the
-container tests pass. Committed and pushed at the maintainer's word (`7d1fe07`), CI green
-(51562690180). Waits for both new images on a FIBER.
-
-By hand, ahead of Renovate (T74). `cargo audit` finds no known vulnerability in any lock, so this is
-upkeep, not a repair. What `cargo update` offers on 2026-12-24: about 45 libraries, none yanked, all
-of them within their major version but one, `serde-saphyr` (the YAML; 3.1.0).
-
-- **Not moved:** the TOWER crates (their pin); `rust-toolchain.toml` (D21); `embassy-time` and
-  `embassy-time-driver` (0.5.2 and 0.2.3 are out, but T68 moves every embassy crate together);
-  `postcard-schema` and `postcard-derive` (pinned exactly in `crates/protocol`: the schema tag).
-- **`postcard` 1.2.0** goes into both firmwares and the agent. It writes varints another way, in the
-  same bytes: 421,088 values of every kind written with 1.1.3 and 1.2.0, not a byte different
-  (2026-12-24), so TOWER's nodes on 1.1.3 are not touched either. Any library that moves in a firmware's lock makes a new image, which the
-  agent flashes after the next update.
-
-- [x] The five locks (the root, `firmware/south`, `firmware/north`, `examples/rust`,
-      `hil/radio-spike`), the same version of a library in each; what is younger than 14 days
-      compared with the version before it, ahead of the first build (2026-12-24: nothing out of
-      place; the build scripts and the derive code read, the large ones, `tokio`, `libc` and
-      `generator`, searched for calls that start programs, open connections or read the
-      environment). `serde-saphyr` 3.1.0 and `granit-parser` 3.1.1 were looked at only after their
-      first build: no build script, no unsafe code, and what opens files is in features that are
-      off here. No library is new, ten are gone from the locks
-- [x] `serde-saphyr` 3.1.0, moved (2026-12-24). 21 files, good and bad, read by the program before
-      and after: all that is valid reads the same, FIBER Setup's seed too; the messages name the
-      allowed values in backticks. One change: a number or `true` in quotes is refused, which
-      `docs/provisioning.md` promised already ("`true` and `false` only")
-- [x] `just check`, in parts (2026-12-24; 269 tests); the south bridge 16,492 bytes of 24 KB; both
-      images changed
-- [x] `just check-converge`, `just check-install`, `just check-container` (2026-12-24)
-- [ ] On a FIBER: both bridges flashed with the new images, the radio's nodes heard
-
-- Needs: a FIBER for the last step (the same bench as T79's).
-- Done when: the locks are current but for what is named above, CI is green, and both images have
-  run on a FIBER.
 
 ### T81. The base: Raspberry Pi OS Lite of 2026-12-24, and the next release (M1)
 
@@ -1189,7 +1151,12 @@ bench build `1.3.0-bench.1` and its image are in `target/t81/bench/`, and that i
 passed too. The maintainer's answers the same day: the release is 1.3.0; T81 is committed and pushed
 now; D39 is choice 1; T82 is done before the session, so the bench build and its image are made
 again after it (`install.sh` changes). The step by hand is documented, and the new
-bench build is ready; CI is green on the pushed commits. Next: the session on the FIBER.
+bench build is ready; CI is green on the pushed commits. The session on the FIBER was held the same day on
+`fiber-19cb4010` (RAK5146 card): steps 1 to 11 passed, and Wi-Fi of step 12 (the results are under the
+checklist below; the scripts and what they said in `target/t81/session/`). The maintainer on 2026-12-30:
+T84's first part (the cut install) comes before 1.3.0, with a new bench build and the update tried again;
+1.3.0 also waits for an uplink and a downlink of a LoRaWAN device (T79). Ethernet was tried that
+morning, all but pulling the cable. Next: that, then T84.
 
 - [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
       name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
@@ -1277,35 +1244,75 @@ Then the new image:
     Ethernet cable in (an address, SSH through it), Wi-Fi off, the cable out and in again; the
     address on the display is right each time. `sudo` takes the login's password.
 
+**What the session showed** (2026-12-29):
+
+- Step 1, 1.2.1 by FIBER Setup 1.4.1's command line: written and read back in 211 s, every component
+  `ok` at the first start, Node-RED 5.0.10, dashboard 1.34.1, the daemon 4.7.1, south `0xeb1af730`,
+  north `0xb1b22eb2`. The card's gateway seen by ChirpStack, with frames of devices nearby. 10 of 10
+  clicks from each node.
+- The Wi-Fi gave the FIBER 192.168.1.148 from a DHCP server at 192.168.1.1, and the Mac, on the same
+  network, 10.0.0.105 from one at 10.0.0.254. The two reach each other over IPv6 (link-local) only.
+  Not the FIBER's fault: two DHCP servers answer there.
+- On 1.2.1, node B's pairing window opened about 1 s after node A had paired: the FIBER showed both as
+  paired, but A was back at its old gateway. A TOWER node keeps a pairing only once its first message
+  under it is acknowledged, and 1.2.1 serves no other node during a window (T53). To be tried the same
+  way on the new build.
+- Step 2, the update, not finished: base, Mosquitto and the agent `ok`, both bridges flashed (south
+  `0x0e19bb59`, north `0x6f7e1c1f`), both nodes heard without pairing again, 10 of 10 clicks each.
+  Node-RED's `npm install` was still running after 9 minutes: over 192.168.1.1 the FIBER got a few KB/s
+  (npm's page of 0.6 MB: over 15 s; the Mac over 10.0.0.254: 0.13 s). Told to refuse that DHCP server
+  until its restart (`nmcli device modify wlan0 ipv4.dhcp-reject-servers 192.168.1.1`, 19:01), the FIBER
+  went off the Wi-Fi for about 5 minutes and came back at 192.168.1.148 by itself; the Mac no longer
+  reaches it. At 19:33 the apply still runs (`state=running step=5/6 component=node-red` on Avahi), 44
+  minutes in. The display shows only that step until the apply ends: it looks stuck (the maintainer:
+  "stuck on step"), says nothing of a slow network, and hides the address. The buttons beep. An apply may
+  take up to 2 hours (`TimeoutStartSec`).
+- `RESET` pressed in the middle of that (20:38): back on the Wi-Fi in about 20 s, reachable again over
+  IPv6, and the apply went on by itself with the new release. npm had been cut off while unpacking:
+  `/usr/lib/node_modules/node-red` with 240 packages but no `package.json`, the old one moved to
+  `.node-red-eOn6FCQ9`, Node-RED down since 19:36 UTC. The role looks at `package.json` alone, so a cut a
+  little later could pass for a whole install: to be looked at. From 20:40 the downloads go through the
+  Mac (a proxy over SSH, a drop-in in `/run` that a restart removes), as the Wi-Fi's internet was too slow.
+- Steps 2 and 4 to 6, the update done at 20:43, 2.5 minutes after the restart with the fast downloads: every
+  component `ok`; Node-RED 5.0.12 and dashboard 1.39.0 with the same login, `flows.json`, `platform.yaml`
+  and secrets the same byte for byte, the test flow running; the daemon on 4.7.2, the card's gateway seen
+  again, frames of devices nearby; 10 of 10 clicks from each node without pairing again; npm left
+  nothing of the cut install behind.
+- The two nodes paired one right after the other, as had failed on 1.2.1: both keep the FIBER as their
+  gateway, 5 of 5 clicks each (once).
+- Step 3: a second apply changed nothing. Step 7, a restart: on SSH again after 33 s, everything as
+  before, 6 of 6 clicks each, the gateway seen again.
+- Step 8, the system's updates by hand, over SSH on Wi-Fi: 32 packages (112 MB, downloaded before, through
+  the Mac) installed in 85 s, no question asked, no error, `initramfs-tools` too. The FIBER was off the
+  Wi-Fi for 13 s and the SSH session lived on. After the restart (28 s to SSH): every component up,
+  Node-RED with its flow and login, 10 of 10 clicks each, the gateway seen, `dpkg --audit` empty.
+- Steps 9 and 10, the new image (FIBER Setup 1.4.1's command line, an own image file, `--components
+  none`): written and read back in 208 s; about 40 s after `RESET` on the Wi-Fi with SSH, a host key of its
+  own, the root grown to the eMMC (6.7 GB), `image.json` with `raspios-lite-arm64-2026-12-24`, `sudo` with
+  the login's password, `sudo` deb13u9, `wpasupplicant` deb13u2, `dbus`, glibc and shadow at the versions
+  asked for, no component running, no failed unit.
+- Step 11: every component turned on by the seed, the default route taken away first: exit 0 after 229 s,
+  no download, the seed gone, secrets of its own. Node-RED 5.0.12, the login, a flow, MQTT on 1884 only
+  with the login; the two nodes paired one right after the other again, 10 of 10 clicks each; the card's
+  gateway seen, on the daemon 4.7.2.
+- Step 12, Wi-Fi: switched off for 60 s on the FIBER (`nmcli radio wifi off`; the access point itself
+  was not switched off): back 6 s after it was on again. A restart: SSH after 28 s, everything as before.
+- Step 12, Ethernet (2026-12-30, the cable from the 10.0.0.x network): 10.0.0.114 at 1 Gbit/s beside the
+  Wi-Fi's 192.168.1.148, the cable first (metric 100 against 600). With the Wi-Fi off: SSH by address and
+  by name, Node-RED, ChirpStack, MQTT on 1884, 1883 closed, npm's page in 0.16 s. A restart with the cable
+  in: SSH after 28 s. Not done yet: the cable pulled out and put back, and the address on the display.
+- The radio on 2026-12-30, after the FIBER was put on the cable: node A at -98 dBm (-78 to -81 the evening
+  before, the same firmware), every click sent twice; node B not heard at all, 0 of 13. Not explained yet:
+  the FIBER or an antenna moved, most likely.
+- One downlink without a device: a proprietary frame at 869.525 MHz given to the gateway over MQTT; the
+  new daemon answered `OK` and counted it (`tx_emitted: 1`).
+- Found on the way: an update whose download is slow or cut (T84).
+- Left on the FIBER: the new image with `1.3.0-bench.1`, every component on, login `fiber`, both Core
+  Modules paired, a test flow (tab "T81 session").
+
 - Needs: a FIBER with a RAK5146 card for the test (the same session as T79's and T80's open steps).
 - Done when: a release stands on Raspberry Pi OS Lite of 2026-12-24, tried on a FIBER, and FIBER
   Setup's side has what it needs to name it.
-
-### T82. The shell scripts under `shellcheck` 0.12 (M0)
-
-State (2026-12-29): started; the maintainer wants it before the session on the FIBER, so that `just
-check` passes on this Mac again. `install.sh` changes with it, so T81's bench build and its image are
-made again after it. The scripts are changed, `just check` passes, the bench build and its image are made
-again, the converge test passes. Committed and pushed at the maintainer's word; its CI run is to be
-looked at.
-
-Found on 2026-12-29 (T81): Homebrew moved this Mac's `shellcheck` to 0.12.0 on 2026-12-24, and `just
-check` stops there with 28 warnings in scripts that did not change: 27 of a new check, SC2337 (`cmd |
-grep -q` under `pipefail`: when `grep` leaves early, `cmd` can fail with it), and one SC2115
-(`provision/image/build.sh`, `"$root"/run/*`). CI has 0.11.0 and is clean. None is known to have
-failed: what is piped is a few lines, written at once. But 6 of them are `! cmd | grep -q ...` in the
-converge test, "this port is closed": there the race would let the test pass with the port open.
-
-- [x] `provision/install.sh` and `install-test.sh`: the package's state read without a pipe;
-      `image-test.sh` and `converge-test.sh`: `grep -q ... < <(...)`, and where the command's own exit
-      status counts (`fiber ...`), its output read first; `${root:?}` in `build.sh`
-- [x] `just check` with 0.12; `shellcheck` 0.11 on the same files: clean (2026-12-29)
-- [x] `just check-install`, `just check-container` (2026-12-29)
-- [x] The image built and started with the new `build.sh` and `install.sh` (2026-12-29)
-- [x] `just check-converge` (2026-12-29)
-- [ ] Committed at the maintainer's word, CI green
-
-- Done when: `just check` passes with `shellcheck` 0.11 and 0.12.
 
 ### T32. A ready-made image (M7)
 
@@ -1507,7 +1514,31 @@ Done when: a FIBER written with every box ticked reaches `state=ok` by itself, a
 that blocks NTP; a second `apply` changes nothing; no service ever answers with a default
 password; update and rollback work.
 
-Its tasks, T4 to T12, are in progress or done; T83 is ahead.
+Its tasks, T4 to T12, are in progress or done; T83 and T84 are ahead.
+
+#### T84. An update whose download is slow or cut (M1)
+
+Found in T81's session on 2026-12-29. 1.3.0 is the first release that moves Node-RED on a FIBER in use, so
+the first where this can happen after the first start.
+
+- **A cut install can pass for a whole one.** The `node_red` role looks at the version in `package.json`
+  alone. npm killed at the moment that file appeared (a container, 5.0.10 to 5.0.12): the file says
+  5.0.12, 61 packages are missing or wrong, there is no `node-red` command. The role would then skip the
+  install at every apply, and Node-RED stays down until somebody repairs it by hand. A power cut or a
+  `RESET` is enough. On the FIBER the cut came earlier, before `package.json`, and the role put it right.
+- **A slow download looks like a FIBER that hangs.** At a few KB/s, step 5 of 6 stood on the display for
+  almost 3 hours; nothing says that it is the download, and the address is not to be seen. Node-RED is
+  down from the moment npm starts to unpack.
+
+- [ ] The role takes Node-RED for installed only when npm has finished: the version, and `/usr/bin/node-red`,
+      which npm makes last (checked in a container at several moments); the same for the dashboard
+- [ ] A test of it in the converge test: `node-red` taken away, `package.json` left, an apply repairs it
+- [ ] npm limited in time, so that an apply ends and says which download failed, and tries again
+- [ ] The display and `fiber platform status` while a component downloads: that it does, and since when;
+      written in `docs/front-panel.md` and `docs/cli.md` first
+
+- Done when: an update cut at any moment is put right by the next apply, and a person at the FIBER sees
+  that it waits for a download.
 
 #### T83. Debian's updates install themselves (D39) (M1)
 
@@ -4060,6 +4091,70 @@ gives up on a frame after a few unacknowledged tries (3 for an uplink, `UPLINK_R
 
 - Needs: D30 (2026-11-23).
 - Done when: on the bench a node clicking through another node's pairing loses no event.
+
+### T80. The Rust libraries of 2026-12-24 (M0)
+
+Done 2026-12-29, commit `7d1fe07`. Checked: the parts of `just check` and the container tests, CI green
+(51562690180), and both new images on a FIBER (T81's session): flashed by the update from 1.2.1, both nodes
+heard, 10 of 10 clicks each.
+
+By hand, ahead of Renovate (T74). `cargo audit` finds no known vulnerability in any lock, so this is
+upkeep, not a repair. What `cargo update` offers on 2026-12-24: about 45 libraries, none yanked, all
+of them within their major version but one, `serde-saphyr` (the YAML; 3.1.0).
+
+- **Not moved:** the TOWER crates (their pin); `rust-toolchain.toml` (D21); `embassy-time` and
+  `embassy-time-driver` (0.5.2 and 0.2.3 are out, but T68 moves every embassy crate together);
+  `postcard-schema` and `postcard-derive` (pinned exactly in `crates/protocol`: the schema tag).
+- **`postcard` 1.2.0** goes into both firmwares and the agent. It writes varints another way, in the
+  same bytes: 421,088 values of every kind written with 1.1.3 and 1.2.0, not a byte different
+  (2026-12-24), so TOWER's nodes on 1.1.3 are not touched either. Any library that moves in a firmware's lock makes a new image, which the
+  agent flashes after the next update.
+
+- [x] The five locks (the root, `firmware/south`, `firmware/north`, `examples/rust`,
+      `hil/radio-spike`), the same version of a library in each; what is younger than 14 days
+      compared with the version before it, ahead of the first build (2026-12-24: nothing out of
+      place; the build scripts and the derive code read, the large ones, `tokio`, `libc` and
+      `generator`, searched for calls that start programs, open connections or read the
+      environment). `serde-saphyr` 3.1.0 and `granit-parser` 3.1.1 were looked at only after their
+      first build: no build script, no unsafe code, and what opens files is in features that are
+      off here. No library is new, ten are gone from the locks
+- [x] `serde-saphyr` 3.1.0, moved (2026-12-24). 21 files, good and bad, read by the program before
+      and after: all that is valid reads the same, FIBER Setup's seed too; the messages name the
+      allowed values in backticks. One change: a number or `true` in quotes is refused, which
+      `docs/provisioning.md` promised already ("`true` and `false` only")
+- [x] `just check`, in parts (2026-12-24; 269 tests); the south bridge 16,492 bytes of 24 KB; both
+      images changed
+- [x] `just check-converge`, `just check-install`, `just check-container` (2026-12-24)
+- [x] On a FIBER (2026-12-29, T81's session): the update from 1.2.1 flashed both (south `0x0e19bb59`, north
+      `0x6f7e1c1f`), both nodes heard, 10 of 10 clicks each, before and after a restart
+
+- Needs: a FIBER for the last step (the same bench as T79's).
+- Done when: the locks are current but for what is named above, CI is green, and both images have
+  run on a FIBER.
+
+### T82. The shell scripts under `shellcheck` 0.12 (M0)
+
+Done 2026-12-29, commit `d3cd5df`. Checked: `just check` with 0.12, `shellcheck` 0.11 on the same
+files, the installer's, the container and the converge tests, an image built and started with the new
+scripts, CI green (52557420322). Not run on a FIBER yet: the new `install.sh` is in T81's bench build.
+
+Found on 2026-12-29 (T81): Homebrew moved this Mac's `shellcheck` to 0.12.0 on 2026-12-24, and `just
+check` stops there with 28 warnings in scripts that did not change: 27 of a new check, SC2337 (`cmd |
+grep -q` under `pipefail`: when `grep` leaves early, `cmd` can fail with it), and one SC2115
+(`provision/image/build.sh`, `"$root"/run/*`). CI has 0.11.0 and is clean. None is known to have
+failed: what is piped is a few lines, written at once. But 4 of them are `! cmd | grep -q ...` in the
+converge test, "this port is closed": there the race would let the test pass with the port open.
+
+- [x] `provision/install.sh` and `install-test.sh`: the package's state read without a pipe;
+      `image-test.sh` and `converge-test.sh`: `grep -q ... < <(...)`, and where the command's own exit
+      status counts (`fiber ...`), its output read first; `${root:?}` in `build.sh`
+- [x] `just check` with 0.12; `shellcheck` 0.11 on the same files: clean (2026-12-29)
+- [x] `just check-install`, `just check-container` (2026-12-29)
+- [x] The image built and started with the new `build.sh` and `install.sh` (2026-12-29)
+- [x] `just check-converge` (2026-12-29)
+- [x] Committed at the maintainer's word, CI green (2026-12-29)
+
+- Done when: `just check` passes with `shellcheck` 0.11 and 0.12.
 
 ## Decisions ahead
 
