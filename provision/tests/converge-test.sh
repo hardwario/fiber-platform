@@ -18,6 +18,8 @@
 #      the same login; a second apply changes
 #      nothing; only the expected ports listen; then the agent through Mosquitto against a
 #      simulated south bridge, with the board's commands, and its last will
+#      In between: an install of Node-RED and the dashboard that a power cut left half done is put
+#      right, and a node of the owner's stays (T84)
 #   9. ChirpStack: at no moment does its API answer to admin/admin; the seed's login works; Redis
 #      on loopback; the API key kept; the concentrator daemon and its udev rule there; a gateway
 #      made up here reaches it through the Gateway Bridge on UDP 1700; a second apply changes
@@ -308,6 +310,37 @@ fiber platform apply | tee /tmp/apply.out
 grep -q '^node-red: up, nothing changed$' /tmp/apply.out || fail "the second apply changed Node-RED"
 grep -q '^mosquitto: up, nothing changed$' /tmp/apply.out || fail "the second apply changed Mosquitto"
 
+say "8b, cut off. An install that a power cut left half done is put right by the next apply"
+# As a power cut near the end of npm's run leaves them: packages missing, files empty that were not on the
+# disk yet, our marks gone, and the file that says an install of the dashboard has begun (T84). A node of
+# the owner's is there too, and has to be there after it.
+modules=/usr/lib/node_modules/node-red/node_modules
+own=/var/lib/node-red/node_modules
+dashboard_dir=$own/@flowfuse/node-red-dashboard
+(cd /var/lib/node-red && runuser -u nodered -- env HOME=/var/lib/node-red npm install --no-audit --no-fund \
+    --cache /tmp/npm-own node-red-node-random@0.4.1) || fail "the owner's node could not be installed"
+rm -rf /tmp/npm-own
+files() { (cd "$1" && find . -type f ! -name .package-lock.json -print0 | sort -z | xargs -0 sha256sum); }
+files "$modules/.." > /tmp/node-red.files
+files "$own" > /tmp/own.files
+grep -q ' ./node-red-node-random/' /tmp/own.files || fail "the owner's node is not among the files"
+rm -rf "$modules/express" /usr/bin/node-red
+rm "$modules/../fiber-installed" "$dashboard_dir/fiber-installed"
+truncate -s 0 "$modules/../package.json" "$modules/../red.js" "$own/socket.io/package.json"
+find "$dashboard_dir/dist" "$own/socket.io-parser" -type f -name '*.js' -exec truncate -s 0 {} +
+touch /var/lib/fiber/platform/dashboard-installing
+fiber platform apply | tee /tmp/apply.out
+[ -e /usr/bin/node-red ] || fail "Node-RED has no command after the repair"
+files "$modules/.." > /tmp/node-red.now
+diff /tmp/node-red.files /tmp/node-red.now > /tmp/diff.out || fail "Node-RED was not put right: $(head -n 4 /tmp/diff.out)"
+files "$own" > /tmp/own.now
+diff /tmp/own.files /tmp/own.now > /tmp/diff.out ||
+    fail "the dashboard or the owner's node was not put right: $(head -n 4 /tmp/diff.out)"
+[ ! -e /var/lib/fiber/platform/dashboard-installing ] || fail "the dashboard's install still counts as under way"
+wait_for 60 curl -fs -o /dev/null http://127.0.0.1:1880/auth/login || fail "Node-RED does not answer after the repair"
+fiber platform apply | tee /tmp/apply.out
+grep -q '^node-red: up, nothing changed$' /tmp/apply.out || fail "the apply after the repair changed Node-RED"
+
 say "8c. Only the expected ports listen: 1880 (Node-RED), 1883 (loopback), 1884 (with a login)"
 ports=$(listening | sed 's/.*://' | sort -un | grep -vx 8000 | tr '\n' ' ')
 [ "$ports" = "1880 1883 1884 " ] || fail "these ports listen: $ports"
@@ -428,6 +461,12 @@ gateway_heard() {
 }
 wait_for 20 gateway_heard ||
     fail "ChirpStack did not get the gateway's frame: $(journalctl -u chirpstack-gateway-bridge --since "$since" --no-pager)"
+
+# A power cut can leave the daemon's program there but empty (T84): the next apply unpacks it again.
+truncate -s 0 "$daemon"
+expect 0 fiber platform apply
+[ "$("$daemon" --version)" = "chirpstack-concentratord-sx1302 $(pinned concentratord)" ] ||
+    fail "an empty concentrator daemon was not unpacked again"
 
 say "9b. Apply again: nothing changes"
 fiber platform apply | tee /tmp/apply.out

@@ -979,6 +979,7 @@ the side away from R63. In the tape both molds lie the same way (the signal to t
 so a machine that goes by the tape puts both right; a hand, or a check, that goes by the notch drawn
 in the EAGLE library (the old one) turns the new one. The maintainer remembers the same from
 CHESTER-U1. Next: a quick look with the meter, the jack turned, and T76's levels measured again.
+The maintainer on 2026-12-30: no radio tests on this unit before the jack is turned.
 
 2026-12-18, 11:50: started. The maintainer has put a completely different antenna on
 the north bridge's jack (the "Antenna" answer, 11:45). The FIBER's side with it: A (20 cm) -56 to
@@ -1129,7 +1130,8 @@ stand-ins for the daemon and the forwarder):
       in T12), so the component goes from 490 to 499 MB; the dashboard and the downloads as before
 - [x] On a FIBER with a RAK5146 card (2026-12-29, T81's session): the update from 1.2.1, everything kept,
       the card's gateway back on the daemon 4.7.2, frames of devices nearby heard, one test frame sent
-- [ ] An uplink and a downlink of a LoRaWAN device of ours (none was at hand)
+- [ ] An uplink and a downlink of a LoRaWAN device of ours (none was at hand; 1.3.0 does not wait for it, the
+      maintainer on 2026-12-30)
 
 - Needs: a FIBER with the card for the last step.
 - Done when: a FIBER on 1.2.1 updated to these versions has every component up, its flows and its
@@ -1155,8 +1157,10 @@ bench build is ready; CI is green on the pushed commits. The session on the FIBE
 `fiber-19cb4010` (RAK5146 card): steps 1 to 11 passed, and Wi-Fi of step 12 (the results are under the
 checklist below; the scripts and what they said in `target/t81/session/`). The maintainer on 2026-12-30:
 T84's first part (the cut install) comes before 1.3.0, with a new bench build and the update tried again;
-1.3.0 also waits for an uplink and a downlink of a LoRaWAN device (T79). Ethernet was tried that
-morning, all but pulling the cable. Next: that, then T84.
+1.3.0 was also to wait for an uplink and a downlink of a LoRaWAN device (T79). Ethernet passed that morning,
+so all 12 steps have, but for that device, and T84's first part is done and tried on the FIBER. The
+maintainer then, the same day: 1.3.0 does not wait for the LoRaWAN device, and the test is confirmed. Next:
+the release.
 
 - [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
       name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
@@ -1197,7 +1201,8 @@ morning, all but pulling the cable. Next: that, then T84.
       and `dpkg --configure -a` finished it); a FIBER has one, and the session shows it (step 8)
 - [x] The bench build and its image made again with T82's changes (2026-12-29): in
       `target/t81/bench/`, the image's sha256 `f21fc0d5...`; its first start without a network passed
-- [ ] The test on the FIBER, confirmed by the maintainer (no version change, tag or release before)
+- [x] The test on the FIBER, confirmed by the maintainer on 2026-12-30 (no version change, tag or release
+      before)
 - [x] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
       of their own before it (`99795fe`, `110a7a3`); CI green (52553903483)
 - [ ] The release, as T73: the version commit, CI, the dry run, the tag, the files checked;
@@ -1300,19 +1305,85 @@ Then the new image:
 - Step 12, Ethernet (2026-12-30, the cable from the 10.0.0.x network): 10.0.0.114 at 1 Gbit/s beside the
   Wi-Fi's 192.168.1.148, the cable first (metric 100 against 600). With the Wi-Fi off: SSH by address and
   by name, Node-RED, ChirpStack, MQTT on 1884, 1883 closed, npm's page in 0.16 s. A restart with the cable
-  in: SSH after 28 s. Not done yet: the cable pulled out and put back, and the address on the display.
+  in: SSH after 28 s. The cable pulled for 20 s: on the Wi-Fi after 6 s, back on the cable within a
+  second of plugging it in. The display showed the right address both times (the maintainer).
 - The radio on 2026-12-30, after the FIBER was put on the cable: node A at -98 dBm (-78 to -81 the evening
-  before, the same firmware), every click sent twice; node B not heard at all, 0 of 13. Not explained yet:
-  the FIBER or an antenna moved, most likely.
+  before, the same firmware), every click sent twice; node B not heard at all, 0 of 13. Explained by the
+  maintainer the same day: no antenna on the north bridge's jack, and the FIBER moved about 1.5 m farther
+  from the Core Modules that morning. Not a fault of the firmware. Whether the antenna was already off in
+  the evening is not known. With the antenna put back, the FIBER left where it was: node A from -102 to
+  -81 dBm, node B heard again at -100 dBm, 4 of 4 clicks each. No more levels are measured on this unit
+  until `JP16` is turned (the maintainer: pointless before that; T77).
 - One downlink without a device: a proprietary frame at 869.525 MHz given to the gateway over MQTT; the
   new daemon answered `OK` and counted it (`tx_emitted: 1`).
 - Found on the way: an update whose download is slow or cut (T84).
-- Left on the FIBER: the new image with `1.3.0-bench.1`, every component on, login `fiber`, both Core
-  Modules paired, a test flow (tab "T81 session").
+- Left on the FIBER: the new image, since 2026-12-30 with `1.3.0-bench.3` (T84), every component on, login
+  `fiber`, both Core Modules paired, a test flow (tab "T81 session").
 
 - Needs: a FIBER with a RAK5146 card for the test (the same session as T79's and T80's open steps).
 - Done when: a release stands on Raspberry Pi OS Lite of 2026-12-24, tried on a FIBER, and FIBER
   Setup's side has what it needs to name it.
+
+### T84. An update whose download is slow or cut (M1)
+
+State (2026-12-30): started; the maintainer wants the cut install put right before 1.3.0, the display and
+the time limit in a later release. The first form (a mark, `fiber-installed`) is written; the converge test,
+`just check` and the first start of an image with it passed. On the FIBER, over Ethernet: back to 1.2.1 from
+GitHub in 3 min 56 s, the update to `1.3.0-bench.2` in 4 min 3 s, everything kept, a second apply changed
+nothing, and the RAK5146's daemon was started again on its new version by the update itself (T79's fix; 1.2.1
+leaves the old one running until a restart). Then an install cut off on purpose
+(`target/t81/session/cut.sh`: an immediate restart, without a sync, once `package.json` says 5.0.12 and the
+mark is not there): the apply went on by itself and put Node-RED right in 4 minutes, but the test showed two
+more gaps (below). Written for them: the role, its cases in the converge test, the documents. The bench
+build `1.3.0-bench.3` and its image are made (`target/t81/bench3/`), and that image's first start passed.
+On the FIBER the update from 1.2.1 to `bench.3` was cut off while the dashboard installed: 245 files empty
+and 263 missing or wrong after it; the apply went on by itself, and all 8,090 files were as before, a node
+of the owner's too (`left.sh` and `whole.sh` in `target/t81/session/`, what they said in `23-` and `24-`).
+The FIBER is tidied and runs `bench.3`. The converge test (12 min 19 s) and `just check` passed with it; two
+runs of the converge test before that failed at the new case, as they ran the release in `dist/` from before
+the change (`just --no-deps check-converge` does not make it again), so the test finds the gap the first
+form left. Committed on 2026-12-30 for 1.3.0. The two steps still open come in a later release.
+
+Found in T81's session on 2026-12-29. 1.3.0 is the first release that moves Node-RED on a FIBER in use, so
+the first where this can happen after the first start.
+
+- **A cut install can pass for a whole one.** The `node_red` role looks at the version in `package.json`
+  alone. npm killed at the moment that file appeared (a container, 5.0.10 to 5.0.12): the file says
+  5.0.12, 61 packages are missing or wrong, there is no `node-red` command. The role would then skip the
+  install at every apply, and Node-RED stays down until somebody repairs it by hand. A power cut or a
+  `RESET` is enough. On the FIBER the cut came earlier, before `package.json`, and the role put it right.
+- **A power cut also empties files.** What npm wrote in its last seconds is not on the disk yet: after the cut
+  on the FIBER 2,958 of Node-RED's 3,991 files had 0 bytes, `package.json` too. For Node-RED npm unpacks
+  every package again: the result was the same as a clean install, 10,594 files, and so in three tries with
+  emptied files. For the dashboard it looks at the versions only and leaves the empty files; the mark would
+  then call it whole. The concentrator daemon's program has the same gap: a file that is there counts as
+  unpacked. `install.sh` has not: it syncs before a release gets its name.
+- **A slow download looks like a FIBER that hangs.** At a few KB/s, step 5 of 6 stood on the display for
+  almost 3 hours; nothing says that it is the download, and the address is not to be seen. Node-RED is
+  down from the moment npm starts to unpack.
+
+- [x] The role takes Node-RED for installed only when npm has finished: a mark of ours in the package's
+      directory, `fiber-installed` with the version, written after npm and a `sync`; the same for the
+      dashboard. npm was cut at 15 moments of its run for Node-RED: 7 left the new version in
+      `package.json` with packages missing, from 78 % of the run on; at 10 for the dashboard: 4 left the
+      new version, 3 of them with files missing. The mark was gone in each of these, and running npm
+      again repaired all 25, the same as a clean install file by file (2026-12-30)
+- [x] A test of it in the converge test: `node-red` and a package taken away, `package.json` left, an apply
+      repairs it, the dashboard too, and the next one changes nothing (2026-12-30)
+- [x] On a FIBER: the update from 1.2.1, and Node-RED's install cut off on purpose put right by the next apply
+      (2026-12-30, `1.3.0-bench.2`)
+- [x] Emptied files: after a cut everything npm installed in `/var/lib/node-red` is taken away and installed
+      again (tried in a copy on the FIBER: 0 of 8,079 files differ, a node of the owner's comes back too), but
+      not after a download that only failed (tried there too, twice: npm put back every file); the daemon's
+      program compared with its archive; both in the converge test (2026-12-30)
+- [x] On a FIBER: the update from 1.2.1 cut off while the dashboard installs, put right by the next apply
+      (2026-12-30, `1.3.0-bench.3`)
+- [ ] npm limited in time, so that an apply ends and says which download failed, and tries again
+- [ ] The display and `fiber platform status` while a component downloads: that it does, and since when;
+      written in `docs/front-panel.md` and `docs/cli.md` first
+
+- Done when: an update cut at any moment is put right by the next apply, and a person at the FIBER sees
+  that it waits for a download.
 
 ### T32. A ready-made image (M7)
 
@@ -1514,31 +1585,7 @@ Done when: a FIBER written with every box ticked reaches `state=ok` by itself, a
 that blocks NTP; a second `apply` changes nothing; no service ever answers with a default
 password; update and rollback work.
 
-Its tasks, T4 to T12, are in progress or done; T83 and T84 are ahead.
-
-#### T84. An update whose download is slow or cut (M1)
-
-Found in T81's session on 2026-12-29. 1.3.0 is the first release that moves Node-RED on a FIBER in use, so
-the first where this can happen after the first start.
-
-- **A cut install can pass for a whole one.** The `node_red` role looks at the version in `package.json`
-  alone. npm killed at the moment that file appeared (a container, 5.0.10 to 5.0.12): the file says
-  5.0.12, 61 packages are missing or wrong, there is no `node-red` command. The role would then skip the
-  install at every apply, and Node-RED stays down until somebody repairs it by hand. A power cut or a
-  `RESET` is enough. On the FIBER the cut came earlier, before `package.json`, and the role put it right.
-- **A slow download looks like a FIBER that hangs.** At a few KB/s, step 5 of 6 stood on the display for
-  almost 3 hours; nothing says that it is the download, and the address is not to be seen. Node-RED is
-  down from the moment npm starts to unpack.
-
-- [ ] The role takes Node-RED for installed only when npm has finished: the version, and `/usr/bin/node-red`,
-      which npm makes last (checked in a container at several moments); the same for the dashboard
-- [ ] A test of it in the converge test: `node-red` taken away, `package.json` left, an apply repairs it
-- [ ] npm limited in time, so that an apply ends and says which download failed, and tries again
-- [ ] The display and `fiber platform status` while a component downloads: that it does, and since when;
-      written in `docs/front-panel.md` and `docs/cli.md` first
-
-- Done when: an update cut at any moment is put right by the next apply, and a person at the FIBER sees
-  that it waits for a download.
+Its tasks, T4 to T12 and T84, are in progress or done; T83 is ahead.
 
 #### T83. Debian's updates install themselves (D39) (M1)
 

@@ -20,12 +20,13 @@
     group: root
     mode: "0644"
 
+# Compared with the archive at every apply (0.2 s on a FIBER), not only looked for: a power cut can leave
+# a file that is there but empty (T84).
 - name: The concentrator daemon, unpacked
   ansible.builtin.unarchive:
     src: "/opt/fiber/concentratord/{{ fiber_versions.concentratord }}/concentratord.tar.gz"
     dest: "/opt/fiber/concentratord/{{ fiber_versions.concentratord }}"
     remote_src: true
-    creates: "/opt/fiber/concentratord/{{ fiber_versions.concentratord }}/chirpstack-concentratord-sx1302"
 
 - name: The concentrator daemon's settings
   ansible.builtin.template:

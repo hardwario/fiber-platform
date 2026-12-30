@@ -169,10 +169,10 @@ sudo reboot
 - **Without the internet** `apt` has nothing to bring. Such a FIBER gets newer packages only with a
   newer ready-made image, and writing that erases it.
 
-**Tried in a container, not on a FIBER yet** (2026-12-29): 1.2.1's published image with every component
-on, 32 packages behind. All of them moved and `apt` asked nothing; after a restart every component was
-up, and an apply changed nothing. The container needed one setting of its own: `initramfs-tools` looks
-for the disk the system is on, and a container has none.
+**Tried on a FIBER** (2026-12-29, over SSH on Wi-Fi): 32 packages, 112 MB downloaded before, installed in
+85 s. `apt` asked nothing, the FIBER was off the Wi-Fi for 13 s, and the SSH session lived on. After a
+restart every component was up. The same in a container before that, where an apply after it changed
+nothing.
 
 ## Components
 
@@ -269,7 +269,15 @@ platform writes `/etc/mosquitto/conf.d/fiber.conf`:
 - **Node.js 24 from NodeSource,** with its key vendored in the role
   (`/etc/apt/keyrings/fiber-nodesource.asc`) and an apt preference that keeps `nodejs` on
   NodeSource. **Node-RED from npm,** `npm install -g --omit=dev node-red@<pin>`, run only when that
-  version is not the one installed.
+  version is not the one installed to the end.
+- **An install that was cut off** (a power cut, `RESET`) is put right by the next apply. Once npm has
+  ended, the role writes the version into `fiber-installed` in the package's directory, for Node-RED and
+  for the dashboard. npm puts a new directory in place of the old one, so the file is gone from the moment
+  it starts to change something, and without it the role runs npm again. The version in `package.json`
+  does not tell: 7 of 15 cuts of npm left the new one there with packages missing (in a container), and a
+  power cut also leaves files empty that were not on the disk yet: 2,958 of 3,991 on a FIBER (2026-12-30,
+  T84). npm run again unpacks all of Node-RED's packages again, so nothing of that stays. How the dashboard
+  is put right is below.
 - **The user `nodered`,** in the groups `dialout`, `gpio`, `i2c` and `spi`, with
   `/var/lib/node-red` as its directory. **Our own `nodered.service`,** with Node's memory capped at
   256 MB.
@@ -279,7 +287,12 @@ platform writes `/etc/mosquitto/conf.d/fiber.conf`:
   again, so the owner's changes, and a changed password, stay.
 - **The dashboard** (D20): `@flowfuse/node-red-dashboard`, pinned, installed in
   `/var/lib/node-red` by the user `nodered`, as Node-RED's palette would, and only when that
-  version is not the one there. npm's integrity of it is checked against the pinned one.
+  version is not the one there to the end (above). npm's integrity of it is checked against the pinned one.
+- **A cut while the dashboard installs:** npm looks at the versions only there, and would leave an empty
+  file as it is. So `/var/lib/fiber/platform/dashboard-installing` is there while that install runs. An
+  apply that finds it takes `/var/lib/node-red/node_modules` away and installs everything in Node-RED's
+  `package.json` again, the owner's own nodes too. It needs the internet for that. After an install that
+  only failed (no internet) nothing is taken away: npm puts back what was there.
 - **A flow to start from,** written only when there is no `flows.json`: a broker node on
   `localhost:1883`, everything under `fiber/#` in the debug panel, a line for each reading of the
   thermometers, and a table of them on the dashboard (`/dashboard/thermometers`).
@@ -329,7 +342,8 @@ gateway for a RAK5146 USB card in the mini-PCIe slot:
   down, and add its Gateway ID in ChirpStack. The protocol has no login, so anyone on the network
   can send frames under a Gateway ID they know.
 - **The concentrator daemon** (`chirpstack-concentratord-sx1302`, a tarball checked by its
-  sha256) goes to `/opt/fiber/concentratord/<version>/`, with `/etc/fiber/concentratord.toml`
+  sha256, and its program compared with it at every apply) goes to
+  `/opt/fiber/concentratord/<version>/`, with `/etc/fiber/concentratord.toml`
   (`rak_5146`, `USB`, `/dev/rak5146`, its sockets in `/run/fiber-concentratord/`) and our own
   `fiber-concentratord.service`, bound to the card's device. Over USB the daemon sets up no reset
   line; its default for SPI would be GPIO17, the buzzer (read in its source, v4.7.1). An apply

@@ -39,16 +39,17 @@
   vars:
     common_packages: [nodejs]
 
-- name: Whether Node-RED is installed
-  ansible.builtin.stat:
-    path: /usr/lib/node_modules/node-red/package.json
-  register: node_red_package
-
-- name: Which version of Node-RED is installed
+# Our own mark in the package's directory, written once npm has ended: its version. npm puts a new
+# directory in place of the old one, so the mark is gone as soon as npm starts to change something. The
+# version in package.json does not do: cut off in the last quarter of its run, npm leaves the new
+# package.json with packages missing (7 of 15 cuts), and a power cut leaves files empty that were not on
+# the disk yet (2,958 of 3,991 on a FIBER, T84). npm run again unpacks every package again, so that is
+# put right.
+- name: Which version of Node-RED is installed to the end
   ansible.builtin.slurp:
-    src: /usr/lib/node_modules/node-red/package.json
-  register: node_red_package_json
-  when: node_red_package.stat.exists
+    src: /usr/lib/node_modules/node-red/fiber-installed
+  register: node_red_installed
+  failed_when: false
 
 - name: Node-RED from npm, version {{ fiber_versions.node_red }}
   ansible.builtin.command:
@@ -62,11 +63,22 @@
       - --cache
       - "{{ fiber.paths.state }}/npm-cache"
       - "node-red@{{ fiber_versions.node_red }}"
-  when: >-
-    not node_red_package.stat.exists
-    or (node_red_package_json.content | b64decode | from_json).version != fiber_versions.node_red
+  when: (node_red_installed.content | default('') | b64decode | trim) != fiber_versions.node_red
   changed_when: true
   notify: Restart Node-RED
+
+- name: What npm wrote of Node-RED, on the disk before the mark
+  ansible.builtin.command: sync
+  when: (node_red_installed.content | default('') | b64decode | trim) != fiber_versions.node_red
+  changed_when: false
+
+- name: Node-RED, installed to the end
+  ansible.builtin.copy:
+    content: "{{ fiber_versions.node_red }}\n"
+    dest: /usr/lib/node_modules/node-red/fiber-installed
+    owner: root
+    group: root
+    mode: "0644"
 
 # npm keeps everything it downloaded (127 MB on a FIBER, 2026-11-19): of no use after the install.
 - name: The cache npm kept of Node-RED, removed
@@ -98,43 +110,77 @@
     group: nodered
     mode: "0750"
 
-- name: Whether the dashboard is installed
+# For the dashboard npm run again is not enough: beside the owner's own nodes it looks at the versions
+# only, and leaves a file that a power cut emptied as it is (T84). So a file of ours is there while npm
+# installs here. An apply that finds it was cut off: everything npm installed goes, and the install
+# below brings it all again by package.json, the owner's nodes too.
+- name: Whether an install of the dashboard was cut off
   ansible.builtin.stat:
-    path: /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/package.json
-  register: node_red_dashboard
+    path: "{{ fiber.paths.state }}/dashboard-installing"
+  register: node_red_dashboard_cut
 
-- name: Which version of the dashboard is installed
+- name: What the cut left, taken away
+  ansible.builtin.file:
+    path: /var/lib/node-red/node_modules
+    state: absent
+  when: node_red_dashboard_cut.stat.exists
+
+- name: Which version of the dashboard is installed to the end
   ansible.builtin.slurp:
-    src: /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/package.json
-  register: node_red_dashboard_json
-  when: node_red_dashboard.stat.exists
+    src: /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/fiber-installed
+  register: node_red_dashboard_installed
+  failed_when: false
 
-# In Node-RED's own directory, by its user, as Node-RED's palette would install it (D20).
-- name: The dashboard from npm, version {{ fiber_versions.node_red_dashboard }}
-  ansible.builtin.command:
-    argv:
-      - runuser
-      - -u
-      - nodered
-      - --
-      - npm
-      - install
-      - --omit=dev
-      - --no-audit
-      - --no-fund
-      - --save
-      - --save-exact
-      - --cache
-      - /var/lib/node-red/.fiber-npm-cache
-      - "@flowfuse/node-red-dashboard@{{ fiber_versions.node_red_dashboard }}"
-    chdir: /var/lib/node-red
-  environment:
-    HOME: /var/lib/node-red
+- name: The dashboard, when that version is not the one there
   when: >-
-    not node_red_dashboard.stat.exists
-    or (node_red_dashboard_json.content | b64decode | from_json).version != fiber_versions.node_red_dashboard
-  changed_when: true
-  notify: Restart Node-RED
+    (node_red_dashboard_installed.content | default('') | b64decode | trim)
+    != fiber_versions.node_red_dashboard
+  block:
+    # An empty file needs no sync: the disk's journal keeps the order, so it is there when anything is
+    # that npm did after it.
+    - name: An install of the dashboard begins
+      ansible.builtin.file:
+        path: "{{ fiber.paths.state }}/dashboard-installing"
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+
+    # In Node-RED's own directory, by its user, as Node-RED's palette would install it (D20).
+    - name: The dashboard from npm, version {{ fiber_versions.node_red_dashboard }}
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - nodered
+          - --
+          - npm
+          - install
+          - --omit=dev
+          - --no-audit
+          - --no-fund
+          - --save
+          - --save-exact
+          - --cache
+          - /var/lib/node-red/.fiber-npm-cache
+          - "@flowfuse/node-red-dashboard@{{ fiber_versions.node_red_dashboard }}"
+        chdir: /var/lib/node-red
+      environment:
+        HOME: /var/lib/node-red
+      changed_when: true
+      notify: Restart Node-RED
+
+  # After an npm that failed too (no internet): it puts back what was there, so nothing is taken away
+  # at the next apply, and the owner's nodes stay.
+  always:
+    - name: What npm wrote of the dashboard, on the disk
+      ansible.builtin.command: sync
+      changed_when: false
+
+    - name: No install of the dashboard under way
+      ansible.builtin.file:
+        path: "{{ fiber.paths.state }}/dashboard-installing"
+        state: absent
 
 # 90 MB on a FIBER (2026-11-19).
 - name: The cache npm kept of the dashboard, removed
@@ -156,6 +202,14 @@
     quiet: true
   vars:
     node_red_packages: "{{ (node_red_lock.content | b64decode | from_json).packages }}"
+
+- name: The dashboard, installed to the end
+  ansible.builtin.copy:
+    content: "{{ fiber_versions.node_red_dashboard }}\n"
+    dest: /var/lib/node-red/node_modules/@flowfuse/node-red-dashboard/fiber-installed
+    owner: nodered
+    group: nodered
+    mode: "0644"
 
 - name: A flow to start from, when there is none
   ansible.builtin.copy:
