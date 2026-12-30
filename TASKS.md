@@ -1159,8 +1159,9 @@ checklist below; the scripts and what they said in `target/t81/session/`). The m
 T84's first part (the cut install) comes before 1.3.0, with a new bench build and the update tried again;
 1.3.0 was also to wait for an uplink and a downlink of a LoRaWAN device (T79). Ethernet passed that morning,
 so all 12 steps have, but for that device, and T84's first part is done and tried on the FIBER. The
-maintainer then, the same day: 1.3.0 does not wait for the LoRaWAN device, and the test is confirmed. Next:
-the release.
+maintainer then, the same day: 1.3.0 does not wait for the LoRaWAN device, and the test is confirmed. T84's
+commit is `42741a4`. `just check` passed on the version change. Next: the version commit's CI and the dry
+run, then the tag.
 
 - [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
       name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
@@ -1205,7 +1206,10 @@ the release.
       before)
 - [x] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
       of their own before it (`99795fe`, `110a7a3`); CI green (52553903483)
-- [ ] The release, as T73: the version commit, CI, the dry run, the tag, the files checked;
+- [x] CI green on `main` with T84 (`42741a4`, 52741216934)
+- [ ] The version commit: 1.3.0 in `agent/Cargo.toml` and the lock file, the docs' examples; CI green on it
+- [ ] The release workflow's dry run on it
+- [ ] Tagged `v1.3.0`; published, its files checked against `SHA256SUMS` and their attestations;
       `docs/release.md`
 - [ ] For FIBER Setup, which is not changed from here: the version, `SHA256SUMS`, the image's packed
       and unpacked size, the sha256 of the unpacked image, whether `provision/components.yaml`
