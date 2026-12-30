@@ -1137,197 +1137,6 @@ stand-ins for the daemon and the forwarder):
 - Done when: a FIBER on 1.2.1 updated to these versions has every component up, its flows and its
   login as before, and the card's gateway running on the new daemon.
 
-### T81. The base: Raspberry Pi OS Lite of 2026-12-24, and the next release (M1)
-
-State (2026-12-29): started at the maintainer's word. Release 1.2.1 stands on Raspberry Pi OS Lite
-of 2026-12-05. The maintainer compared the package lists (`.info`) of the two images: 32 of 635
-packages changed, none added or removed, several of them Debian's security updates: `sudo`
-(DSA-6727-1, DSA-6727-2), `wpasupplicant` (DSA-6715-1), `dbus` (DSA-6692-1), glibc (DSA-6693-1),
-shadow (`passwd`, `login.defs`; DSA-6714-1), the Samba libraries. NetworkManager, BlueZ, OpenSSL and
-the Wi-Fi firmware have new Raspberry Pi builds too. How much each one touches a FIBER has not been
-checked. The image was 5 days old on 2026-12-29; the maintainer accepts that for the security
-updates. The kernel is the same (6.18.65), and so are the files on the boot partition; the disk ID
-is new (`22d631a0`), which nothing pins, and the root partition is 8 MB larger. The image is built from
-this tree, its first start without a network passed, its packages and accounts are read (below); the
-bench build `1.3.0-bench.1` and its image are in `target/t81/bench/`, and that image's first start
-passed too. The maintainer's answers the same day: the release is 1.3.0; T81 is committed and pushed
-now; D39 is choice 1; T82 is done before the session, so the bench build and its image are made
-again after it (`install.sh` changes). The step by hand is documented, and the new
-bench build is ready; CI is green on the pushed commits. The session on the FIBER was held the same day on
-`fiber-19cb4010` (RAK5146 card): steps 1 to 11 passed, and Wi-Fi of step 12 (the results are under the
-checklist below; the scripts and what they said in `target/t81/session/`). The maintainer on 2026-12-30:
-T84's first part (the cut install) comes before 1.3.0, with a new bench build and the update tried again;
-1.3.0 was also to wait for an uplink and a downlink of a LoRaWAN device (T79). Ethernet passed that morning,
-so all 12 steps have, but for that device, and T84's first part is done and tried on the FIBER. The
-maintainer then, the same day: 1.3.0 does not wait for the LoRaWAN device, and the test is confirmed. T84's
-commit is `42741a4`. `just check` passed on the version change. Next: the version commit's CI and the dry
-run, then the tag.
-
-- [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
-      name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
-      the unpacked one's from `.os.json` (`69072357...`). The signature is good, by a subkey of
-      `F4AADD86C4687D69AE04543E796C114AD12B2292`, "Raspberry Pi Downloads Signing Key" (made
-      2025-11-24, it signs the images since 2026-09-15 at least). Not confirmed: that the key is
-      Raspberry Pi's. It is only on the public key servers; the key their site publishes is an older
-      one (`54C3DD61...`), which has not signed it
-- [x] `provision/image/base.env`; the new image's `config.txt` compared byte for byte with
-      `provision/tests/fixtures/config.txt.stock`: the same, so both fixtures stay; the fixtures'
-      README (2026-12-29)
-- [x] The documents that name the base: `docs/provisioning.md` ("The ready-made image"), the example
-      in `docs/cli.md` (`docs/release.md` gets its line with the release)
-- [x] `just lint-ansible`, `just check-converge`, `just check-install`, `just check-container`: passed
-      (2026-12-29). `just check` stops on this Mac at `shellcheck` 0.12.0, which came after T80's
-      checks and warns about scripts nobody changed (T82). Everything before it passed, `shellcheck`
-      0.11.0 (what CI has) finds nothing, and the checks after it passed on their own
-- [x] A release built, `just image` and `just image-test` on it, from a folder with only its files
-      (2026-12-29): 661,104,696 bytes packed, 3,611,295,744 unpacked (the release's own values will
-      differ); the first start without a network brought every component up
-- [x] In the built image (2026-12-29), against 1.2.1's published one: the same 32 packages moved and
-      nothing else, none added or removed; `sudo` 1.9.16p2-3+deb13u9, `wpasupplicant`
-      2.10-24+rpt3+deb13u2, `dbus` 1.16.6-0+deb13u1, `libc6` 2.41-12+rpt2+deb13u6, `passwd`
-      4.17.5-0+deb13u1; `apt` has nothing newer for any package that day. No new account and no new
-      group (`/etc/passwd` is the same, byte for byte), so FIBER Setup's list needs nothing
-- [x] The version number: 1.3.0 (the maintainer, 2026-12-29). New since
-      `v1.2.1`: this base; Node-RED 5.0.12, its dashboard 1.39.0 and the concentrator daemon 4.7.2, which
-      an update moves on a FIBER in use (T79); other nodes are served while one pairs (T53); the
-      Rust libraries, and a number or `true` in quotes refused in `platform.yaml` (T80)
-- [x] A checklist for one session with a FIBER with a RAK5146 card, for the maintainer (below)
-- [x] Debian's security updates on a FIBER: nothing installs them; the choices are D39 (proposed
-      only, nothing built)
-- [x] The step by hand for the system's updates (D39), 2026-12-29: `docs/provisioning.md` ("The
-      system's own updates"), with a line in the README, `docs/cli.md` and `docs/release.md` (the newest
-      base before every release). Tried on 1.2.1's published image in a container, every component on:
-      32 packages moved, `apt` asked nothing, every service up after a restart, an apply changed
-      nothing. `initramfs-tools` failed there at first, as a container has no disk for `/` (`MODULES=most`
-      and `dpkg --configure -a` finished it); a FIBER has one, and the session shows it (step 8)
-- [x] The bench build and its image made again with T82's changes (2026-12-29): in
-      `target/t81/bench/`, the image's sha256 `f21fc0d5...`; its first start without a network passed
-- [x] The test on the FIBER, confirmed by the maintainer on 2026-12-30 (no version change, tag or release
-      before)
-- [x] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
-      of their own before it (`99795fe`, `110a7a3`); CI green (52553903483)
-- [x] CI green on `main` with T84 (`42741a4`, 52741216934)
-- [ ] The version commit: 1.3.0 in `agent/Cargo.toml` and the lock file, the docs' examples; CI green on it
-- [ ] The release workflow's dry run on it
-- [ ] Tagged `v1.3.0`; published, its files checked against `SHA256SUMS` and their attestations;
-      `docs/release.md`
-- [ ] For FIBER Setup, which is not changed from here: the version, `SHA256SUMS`, the image's packed
-      and unpacked size, the sha256 of the unpacked image, whether `provision/components.yaml`
-      changed, new system accounts
-
-**The session on the FIBER.** It erases the FIBER twice. Needed: a RAK5146 card with its antenna, a
-LoRaWAN device that takes a downlink, 2 TOWER nodes, Wi-Fi and an Ethernet cable. The build under
-test is `1.3.0-bench.1`, in `target/t81/bench/` (the program in it still says 1.2.1).
-
-First the update, from 1.2.1:
-
-1. Write 1.2.1 with FIBER Setup 1.4.1, every component on, the card chosen (the bench unit runs
-   `1.2.2-bench.1`, so an update from there would not be this test). Pair both nodes, add the card's
-   gateway and the device in ChirpStack, deploy a flow of your own in Node-RED. Write down `fiber
-   firmware status`, `fiber radio nodes` and the gateway's ID.
-2. On the computer, in `target/t81/bench/releases`: `python3 -m http.server 8000`. On the FIBER:
-   `sudo env FIBER_RELEASES_URL=http://COMPUTER:8000 fiber platform update --to 1.3.0-bench.1`. It
-   ends with 0.
-3. `fiber platform status`: every component up. `sudo fiber platform apply`: nothing changed.
-4. Node-RED: 5.0.12 in its menu, the same login, your flow there and running, the dashboard opens.
-5. Both bridges: `fiber firmware status` shows other images than in step 1, and both answer. Both
-   nodes are heard without pairing again: 10 clicks each.
-6. ChirpStack: the gateway is seen again within a minute, one uplink, one downlink. The new daemon
-   runs: `systemctl status fiber-concentratord` names 4.7.2.
-7. Restart the FIBER: steps 3, 5 and 6 hold.
-8. The system's updates by hand (D39): this FIBER still has the packages of 2026-12-05. Over SSH on
-   Wi-Fi: `sudo apt update && sudo apt full-upgrade`, then a restart. SSH stays through it, or can be
-   opened again; `dpkg --audit` prints nothing; steps 3 to 6 hold.
-
-Then the new image:
-
-9. Write `target/t81/bench/image/*.img.xz` with FIBER Setup as your own image, with **no component
-   chosen**. With one chosen, FIBER Setup's script would install 1.2.1 over it, the release it names.
-10. The FIBER comes up on Wi-Fi, SSH answers, `df -h /` shows the whole eMMC. `cat
-   /etc/fiber/image.json` names `raspios-lite-arm64-2026-12-24`.
-11. Without the internet, if you can: put the seed (`docs/provisioning.md`, "The seed", with
-    `chirpstack: true` and the card) into `/boot/firmware/fiber-seed.yaml` and run `sudo bash
-    /opt/fiber/install.sh`. Every component comes up, and steps 4 to 6 hold (pair the nodes and add
-    the gateway anew).
-12. The network: Wi-Fi back after a restart and after the access point was off for a minute; then the
-    Ethernet cable in (an address, SSH through it), Wi-Fi off, the cable out and in again; the
-    address on the display is right each time. `sudo` takes the login's password.
-
-**What the session showed** (2026-12-29):
-
-- Step 1, 1.2.1 by FIBER Setup 1.4.1's command line: written and read back in 211 s, every component
-  `ok` at the first start, Node-RED 5.0.10, dashboard 1.34.1, the daemon 4.7.1, south `0xeb1af730`,
-  north `0xb1b22eb2`. The card's gateway seen by ChirpStack, with frames of devices nearby. 10 of 10
-  clicks from each node.
-- The Wi-Fi gave the FIBER 192.168.1.148 from a DHCP server at 192.168.1.1, and the Mac, on the same
-  network, 10.0.0.105 from one at 10.0.0.254. The two reach each other over IPv6 (link-local) only.
-  Not the FIBER's fault: two DHCP servers answer there.
-- On 1.2.1, node B's pairing window opened about 1 s after node A had paired: the FIBER showed both as
-  paired, but A was back at its old gateway. A TOWER node keeps a pairing only once its first message
-  under it is acknowledged, and 1.2.1 serves no other node during a window (T53). To be tried the same
-  way on the new build.
-- Step 2, the update, not finished: base, Mosquitto and the agent `ok`, both bridges flashed (south
-  `0x0e19bb59`, north `0x6f7e1c1f`), both nodes heard without pairing again, 10 of 10 clicks each.
-  Node-RED's `npm install` was still running after 9 minutes: over 192.168.1.1 the FIBER got a few KB/s
-  (npm's page of 0.6 MB: over 15 s; the Mac over 10.0.0.254: 0.13 s). Told to refuse that DHCP server
-  until its restart (`nmcli device modify wlan0 ipv4.dhcp-reject-servers 192.168.1.1`, 19:01), the FIBER
-  went off the Wi-Fi for about 5 minutes and came back at 192.168.1.148 by itself; the Mac no longer
-  reaches it. At 19:33 the apply still runs (`state=running step=5/6 component=node-red` on Avahi), 44
-  minutes in. The display shows only that step until the apply ends: it looks stuck (the maintainer:
-  "stuck on step"), says nothing of a slow network, and hides the address. The buttons beep. An apply may
-  take up to 2 hours (`TimeoutStartSec`).
-- `RESET` pressed in the middle of that (20:38): back on the Wi-Fi in about 20 s, reachable again over
-  IPv6, and the apply went on by itself with the new release. npm had been cut off while unpacking:
-  `/usr/lib/node_modules/node-red` with 240 packages but no `package.json`, the old one moved to
-  `.node-red-eOn6FCQ9`, Node-RED down since 19:36 UTC. The role looks at `package.json` alone, so a cut a
-  little later could pass for a whole install: to be looked at. From 20:40 the downloads go through the
-  Mac (a proxy over SSH, a drop-in in `/run` that a restart removes), as the Wi-Fi's internet was too slow.
-- Steps 2 and 4 to 6, the update done at 20:43, 2.5 minutes after the restart with the fast downloads: every
-  component `ok`; Node-RED 5.0.12 and dashboard 1.39.0 with the same login, `flows.json`, `platform.yaml`
-  and secrets the same byte for byte, the test flow running; the daemon on 4.7.2, the card's gateway seen
-  again, frames of devices nearby; 10 of 10 clicks from each node without pairing again; npm left
-  nothing of the cut install behind.
-- The two nodes paired one right after the other, as had failed on 1.2.1: both keep the FIBER as their
-  gateway, 5 of 5 clicks each (once).
-- Step 3: a second apply changed nothing. Step 7, a restart: on SSH again after 33 s, everything as
-  before, 6 of 6 clicks each, the gateway seen again.
-- Step 8, the system's updates by hand, over SSH on Wi-Fi: 32 packages (112 MB, downloaded before, through
-  the Mac) installed in 85 s, no question asked, no error, `initramfs-tools` too. The FIBER was off the
-  Wi-Fi for 13 s and the SSH session lived on. After the restart (28 s to SSH): every component up,
-  Node-RED with its flow and login, 10 of 10 clicks each, the gateway seen, `dpkg --audit` empty.
-- Steps 9 and 10, the new image (FIBER Setup 1.4.1's command line, an own image file, `--components
-  none`): written and read back in 208 s; about 40 s after `RESET` on the Wi-Fi with SSH, a host key of its
-  own, the root grown to the eMMC (6.7 GB), `image.json` with `raspios-lite-arm64-2026-12-24`, `sudo` with
-  the login's password, `sudo` deb13u9, `wpasupplicant` deb13u2, `dbus`, glibc and shadow at the versions
-  asked for, no component running, no failed unit.
-- Step 11: every component turned on by the seed, the default route taken away first: exit 0 after 229 s,
-  no download, the seed gone, secrets of its own. Node-RED 5.0.12, the login, a flow, MQTT on 1884 only
-  with the login; the two nodes paired one right after the other again, 10 of 10 clicks each; the card's
-  gateway seen, on the daemon 4.7.2.
-- Step 12, Wi-Fi: switched off for 60 s on the FIBER (`nmcli radio wifi off`; the access point itself
-  was not switched off): back 6 s after it was on again. A restart: SSH after 28 s, everything as before.
-- Step 12, Ethernet (2026-12-30, the cable from the 10.0.0.x network): 10.0.0.114 at 1 Gbit/s beside the
-  Wi-Fi's 192.168.1.148, the cable first (metric 100 against 600). With the Wi-Fi off: SSH by address and
-  by name, Node-RED, ChirpStack, MQTT on 1884, 1883 closed, npm's page in 0.16 s. A restart with the cable
-  in: SSH after 28 s. The cable pulled for 20 s: on the Wi-Fi after 6 s, back on the cable within a
-  second of plugging it in. The display showed the right address both times (the maintainer).
-- The radio on 2026-12-30, after the FIBER was put on the cable: node A at -98 dBm (-78 to -81 the evening
-  before, the same firmware), every click sent twice; node B not heard at all, 0 of 13. Explained by the
-  maintainer the same day: no antenna on the north bridge's jack, and the FIBER moved about 1.5 m farther
-  from the Core Modules that morning. Not a fault of the firmware. Whether the antenna was already off in
-  the evening is not known. With the antenna put back, the FIBER left where it was: node A from -102 to
-  -81 dBm, node B heard again at -100 dBm, 4 of 4 clicks each. No more levels are measured on this unit
-  until `JP16` is turned (the maintainer: pointless before that; T77).
-- One downlink without a device: a proprietary frame at 869.525 MHz given to the gateway over MQTT; the
-  new daemon answered `OK` and counted it (`tx_emitted: 1`).
-- Found on the way: an update whose download is slow or cut (T84).
-- Left on the FIBER: the new image, since 2026-12-30 with `1.3.0-bench.3` (T84), every component on, login
-  `fiber`, both Core Modules paired, a test flow (tab "T81 session").
-
-- Needs: a FIBER with a RAK5146 card for the test (the same session as T79's and T80's open steps).
-- Done when: a release stands on Raspberry Pi OS Lite of 2026-12-24, tried on a FIBER, and FIBER
-  Setup's side has what it needs to name it.
-
 ### T84. An update whose download is slow or cut (M1)
 
 State (2026-12-30): started; the maintainer wants the cut install put right before 1.3.0, the display and
@@ -4187,7 +3996,8 @@ of them within their major version but one, `serde-saphyr` (the YAML; 3.1.0).
 
 Done 2026-12-29, commit `d3cd5df`. Checked: `just check` with 0.12, `shellcheck` 0.11 on the same
 files, the installer's, the container and the converge tests, an image built and started with the new
-scripts, CI green (52557420322). Not run on a FIBER yet: the new `install.sh` is in T81's bench build.
+scripts, CI green (52557420322). Its `install.sh` ran on a FIBER with
+T81's bench builds (2026-12-29 and 2026-12-30).
 
 Found on 2026-12-29 (T81): Homebrew moved this Mac's `shellcheck` to 0.12.0 on 2026-12-24, and `just
 check` stops there with 28 warnings in scripts that did not change: 27 of a new check, SC2337 (`cmd |
@@ -4206,6 +4016,216 @@ converge test, "this port is closed": there the race would let the test pass wit
 - [x] Committed at the maintainer's word, CI green (2026-12-29)
 
 - Done when: `just check` passes with `shellcheck` 0.11 and 0.12.
+
+### T81. The base: Raspberry Pi OS Lite of 2026-12-24, and the next release (M1)
+
+Done 2026-12-30: release 1.3.0 published (`9c27f14`, tag `v1.3.0`, run 52747498369; immutable, latest), on
+Raspberry Pi OS Lite of 2026-12-24, tried on a FIBER before it. FIBER Setup does not name it yet; what it
+needs is in the checklist below. The bench builds of `target/t81/` are deleted, the session's scripts kept.
+
+State (2026-12-29): started at the maintainer's word. Release 1.2.1 stands on Raspberry Pi OS Lite
+of 2026-12-05. The maintainer compared the package lists (`.info`) of the two images: 32 of 635
+packages changed, none added or removed, several of them Debian's security updates: `sudo`
+(DSA-6727-1, DSA-6727-2), `wpasupplicant` (DSA-6715-1), `dbus` (DSA-6692-1), glibc (DSA-6693-1),
+shadow (`passwd`, `login.defs`; DSA-6714-1), the Samba libraries. NetworkManager, BlueZ, OpenSSL and
+the Wi-Fi firmware have new Raspberry Pi builds too. How much each one touches a FIBER has not been
+checked. The image was 5 days old on 2026-12-29; the maintainer accepts that for the security
+updates. The kernel is the same (6.18.65), and so are the files on the boot partition; the disk ID
+is new (`22d631a0`), which nothing pins, and the root partition is 8 MB larger. The image is built from
+this tree, its first start without a network passed, its packages and accounts are read (below); the
+bench build `1.3.0-bench.1` and its image are in `target/t81/bench/`, and that image's first start
+passed too. The maintainer's answers the same day: the release is 1.3.0; T81 is committed and pushed
+now; D39 is choice 1; T82 is done before the session, so the bench build and its image are made
+again after it (`install.sh` changes). The step by hand is documented, and the new
+bench build is ready; CI is green on the pushed commits. The session on the FIBER was held the same day on
+`fiber-19cb4010` (RAK5146 card): steps 1 to 11 passed, and Wi-Fi of step 12 (the results are under the
+checklist below; the scripts and what they said in `target/t81/session/`). The maintainer on 2026-12-30:
+T84's first part (the cut install) comes before 1.3.0, with a new bench build and the update tried again;
+1.3.0 was also to wait for an uplink and a downlink of a LoRaWAN device (T79). Ethernet passed that morning,
+so all 12 steps have, but for that device, and T84's first part is done and tried on the FIBER. The
+maintainer then, the same day: 1.3.0 does not wait for the LoRaWAN device, and the test is confirmed. T84's
+commit is `42741a4`. The version commit is `9c27f14`; its dry run and its CI are
+green. Tagged `v1.3.0` on it on 2026-12-30; published by run 52747498369.
+
+- [x] No newer image out (2026-12-24 is what `raspios_lite_arm64_latest` and Raspberry Pi Imager
+      name, 2026-12-29); the new one's sha256 from the `.sha256` file, `.os.json` and the download, and
+      the unpacked one's from `.os.json` (`69072357...`). The signature is good, by a subkey of
+      `F4AADD86C4687D69AE04543E796C114AD12B2292`, "Raspberry Pi Downloads Signing Key" (made
+      2025-11-24, it signs the images since 2026-09-15 at least). Not confirmed: that the key is
+      Raspberry Pi's. It is only on the public key servers; the key their site publishes is an older
+      one (`54C3DD61...`), which has not signed it
+- [x] `provision/image/base.env`; the new image's `config.txt` compared byte for byte with
+      `provision/tests/fixtures/config.txt.stock`: the same, so both fixtures stay; the fixtures'
+      README (2026-12-29)
+- [x] The documents that name the base: `docs/provisioning.md` ("The ready-made image"), the example
+      in `docs/cli.md` (`docs/release.md` gets its line with the release)
+- [x] `just lint-ansible`, `just check-converge`, `just check-install`, `just check-container`: passed
+      (2026-12-29). `just check` stops on this Mac at `shellcheck` 0.12.0, which came after T80's
+      checks and warns about scripts nobody changed (T82). Everything before it passed, `shellcheck`
+      0.11.0 (what CI has) finds nothing, and the checks after it passed on their own
+- [x] A release built, `just image` and `just image-test` on it, from a folder with only its files
+      (2026-12-29): 661,104,696 bytes packed, 3,611,295,744 unpacked (the release's own values will
+      differ); the first start without a network brought every component up
+- [x] In the built image (2026-12-29), against 1.2.1's published one: the same 32 packages moved and
+      nothing else, none added or removed; `sudo` 1.9.16p2-3+deb13u9, `wpasupplicant`
+      2.10-24+rpt3+deb13u2, `dbus` 1.16.6-0+deb13u1, `libc6` 2.41-12+rpt2+deb13u6, `passwd`
+      4.17.5-0+deb13u1; `apt` has nothing newer for any package that day. No new account and no new
+      group (`/etc/passwd` is the same, byte for byte), so FIBER Setup's list needs nothing
+- [x] The version number: 1.3.0 (the maintainer, 2026-12-29). New since
+      `v1.2.1`: this base; Node-RED 5.0.12, its dashboard 1.39.0 and the concentrator daemon 4.7.2, which
+      an update moves on a FIBER in use (T79); other nodes are served while one pairs (T53); the
+      Rust libraries, and a number or `true` in quotes refused in `platform.yaml` (T80)
+- [x] A checklist for one session with a FIBER with a RAK5146 card, for the maintainer (below)
+- [x] Debian's security updates on a FIBER: nothing installs them; the choices are D39 (proposed
+      only, nothing built)
+- [x] The step by hand for the system's updates (D39), 2026-12-29: `docs/provisioning.md` ("The
+      system's own updates"), with a line in the README, `docs/cli.md` and `docs/release.md` (the newest
+      base before every release). Tried on 1.2.1's published image in a container, every component on:
+      32 packages moved, `apt` asked nothing, every service up after a restart, an apply changed
+      nothing. `initramfs-tools` failed there at first, as a container has no disk for `/` (`MODULES=most`
+      and `dpkg --configure -a` finished it); a FIBER has one, and the session shows it (step 8)
+- [x] The bench build and its image made again with T82's changes (2026-12-29): in
+      `target/t81/bench/`, the image's sha256 `f21fc0d5...`; its first start without a network passed
+- [x] The test on the FIBER, confirmed by the maintainer on 2026-12-30 (no version change, tag or release
+      before)
+- [x] Committed and pushed at the maintainer's word (2026-12-29), the notes of T77 and T80 in a commit
+      of their own before it (`99795fe`, `110a7a3`); CI green (52553903483)
+- [x] CI green on `main` with T84 (`42741a4`, 52741216934)
+- [x] The version commit: 1.3.0 in `agent/Cargo.toml` and the lock file, the docs' examples; CI green on it
+      (`9c27f14`, 52744384969)
+- [x] The release workflow's dry run on it (`9c27f14`, 52744383687)
+- [x] Tagged `v1.3.0`; published (2026-12-30 12:24 UTC; immutable, latest), its files checked: the same
+      downloaded, in `SHA256SUMS` and as GitHub's digests; the archive, `install.sh` and the image each with
+      a provenance attestation of the tag's run; `manifest.json` names 1.3.0 and `9c27f14`; `install.sh`
+      names 1.3.0 and the archive's sha256; `image.json` names 1.3.0 and `raspios-lite-arm64-2026-12-24`.
+      `docs/release.md`
+- [x] For FIBER Setup, which is not changed from here:
+      - `install.sh`: `2ff6efcc4b9e5a64e66da6e7d3e8864e501421b3d2b1c2deca3d3d39539601b3`
+      - the archive: `a9b5a5c792bd656e0c9ecd87e4a05daff1ff52490853b7446ac8eb16c1c1ab99`
+      - the image: `6f7b7f2073bf416e4fd6acff218fdc1a32e572842eb2d0a63070c48eb97e82c7`, 659 269 640 bytes
+      - the image unpacked: `890e958bb253ebe4dc78d9435722bd28f897153da70f56ec57f963b0647c55d2`,
+        3 611 295 744 bytes
+      - `provision/components.yaml` changed since 1.2.1: Node-RED takes 499 MB installed, 490 before
+      - no new system accounts: every one in the image's `/etc/passwd` is in its `SYSTEM_USERS`, but `_apt`,
+        which cannot be chosen, and `pi`, the login itself
+- [x] The published release on the FIBER (2026-12-30): `fiber platform update` there, from GitHub over
+      Ethernet, from `1.3.0-bench.3` in 3 min 14 s: every component `ok`, Node-RED, ChirpStack and their
+      settings as before, both nodes paired, 6 of 6 clicks each. It flashed both bridges (south
+      `0xcbc73128`, north `0xdd2a5354`): GitHub's firmware images have the size of this Mac's but not the
+      same bytes; the likely reason is the build's folder, which changes the order of the code
+
+**The session on the FIBER.** It erases the FIBER twice. Needed: a RAK5146 card with its antenna, a
+LoRaWAN device that takes a downlink, 2 TOWER nodes, Wi-Fi and an Ethernet cable. The build under
+test is `1.3.0-bench.1`, in `target/t81/bench/` (the program in it still says 1.2.1).
+
+First the update, from 1.2.1:
+
+1. Write 1.2.1 with FIBER Setup 1.4.1, every component on, the card chosen (the bench unit runs
+   `1.2.2-bench.1`, so an update from there would not be this test). Pair both nodes, add the card's
+   gateway and the device in ChirpStack, deploy a flow of your own in Node-RED. Write down `fiber
+   firmware status`, `fiber radio nodes` and the gateway's ID.
+2. On the computer, in `target/t81/bench/releases`: `python3 -m http.server 8000`. On the FIBER:
+   `sudo env FIBER_RELEASES_URL=http://COMPUTER:8000 fiber platform update --to 1.3.0-bench.1`. It
+   ends with 0.
+3. `fiber platform status`: every component up. `sudo fiber platform apply`: nothing changed.
+4. Node-RED: 5.0.12 in its menu, the same login, your flow there and running, the dashboard opens.
+5. Both bridges: `fiber firmware status` shows other images than in step 1, and both answer. Both
+   nodes are heard without pairing again: 10 clicks each.
+6. ChirpStack: the gateway is seen again within a minute, one uplink, one downlink. The new daemon
+   runs: `systemctl status fiber-concentratord` names 4.7.2.
+7. Restart the FIBER: steps 3, 5 and 6 hold.
+8. The system's updates by hand (D39): this FIBER still has the packages of 2026-12-05. Over SSH on
+   Wi-Fi: `sudo apt update && sudo apt full-upgrade`, then a restart. SSH stays through it, or can be
+   opened again; `dpkg --audit` prints nothing; steps 3 to 6 hold.
+
+Then the new image:
+
+9. Write `target/t81/bench/image/*.img.xz` with FIBER Setup as your own image, with **no component
+   chosen**. With one chosen, FIBER Setup's script would install 1.2.1 over it, the release it names.
+10. The FIBER comes up on Wi-Fi, SSH answers, `df -h /` shows the whole eMMC. `cat
+   /etc/fiber/image.json` names `raspios-lite-arm64-2026-12-24`.
+11. Without the internet, if you can: put the seed (`docs/provisioning.md`, "The seed", with
+    `chirpstack: true` and the card) into `/boot/firmware/fiber-seed.yaml` and run `sudo bash
+    /opt/fiber/install.sh`. Every component comes up, and steps 4 to 6 hold (pair the nodes and add
+    the gateway anew).
+12. The network: Wi-Fi back after a restart and after the access point was off for a minute; then the
+    Ethernet cable in (an address, SSH through it), Wi-Fi off, the cable out and in again; the
+    address on the display is right each time. `sudo` takes the login's password.
+
+**What the session showed** (2026-12-29):
+
+- Step 1, 1.2.1 by FIBER Setup 1.4.1's command line: written and read back in 211 s, every component
+  `ok` at the first start, Node-RED 5.0.10, dashboard 1.34.1, the daemon 4.7.1, south `0xeb1af730`,
+  north `0xb1b22eb2`. The card's gateway seen by ChirpStack, with frames of devices nearby. 10 of 10
+  clicks from each node.
+- The Wi-Fi gave the FIBER 192.168.1.148 from a DHCP server at 192.168.1.1, and the Mac, on the same
+  network, 10.0.0.105 from one at 10.0.0.254. The two reach each other over IPv6 (link-local) only.
+  Not the FIBER's fault: two DHCP servers answer there.
+- On 1.2.1, node B's pairing window opened about 1 s after node A had paired: the FIBER showed both as
+  paired, but A was back at its old gateway. A TOWER node keeps a pairing only once its first message
+  under it is acknowledged, and 1.2.1 serves no other node during a window (T53). To be tried the same
+  way on the new build.
+- Step 2, the update, not finished: base, Mosquitto and the agent `ok`, both bridges flashed (south
+  `0x0e19bb59`, north `0x6f7e1c1f`), both nodes heard without pairing again, 10 of 10 clicks each.
+  Node-RED's `npm install` was still running after 9 minutes: over 192.168.1.1 the FIBER got a few KB/s
+  (npm's page of 0.6 MB: over 15 s; the Mac over 10.0.0.254: 0.13 s). Told to refuse that DHCP server
+  until its restart (`nmcli device modify wlan0 ipv4.dhcp-reject-servers 192.168.1.1`, 19:01), the FIBER
+  went off the Wi-Fi for about 5 minutes and came back at 192.168.1.148 by itself; the Mac no longer
+  reaches it. At 19:33 the apply still runs (`state=running step=5/6 component=node-red` on Avahi), 44
+  minutes in. The display shows only that step until the apply ends: it looks stuck (the maintainer:
+  "stuck on step"), says nothing of a slow network, and hides the address. The buttons beep. An apply may
+  take up to 2 hours (`TimeoutStartSec`).
+- `RESET` pressed in the middle of that (20:38): back on the Wi-Fi in about 20 s, reachable again over
+  IPv6, and the apply went on by itself with the new release. npm had been cut off while unpacking:
+  `/usr/lib/node_modules/node-red` with 240 packages but no `package.json`, the old one moved to
+  `.node-red-eOn6FCQ9`, Node-RED down since 19:36 UTC. The role looks at `package.json` alone, so a cut a
+  little later could pass for a whole install: to be looked at. From 20:40 the downloads go through the
+  Mac (a proxy over SSH, a drop-in in `/run` that a restart removes), as the Wi-Fi's internet was too slow.
+- Steps 2 and 4 to 6, the update done at 20:43, 2.5 minutes after the restart with the fast downloads: every
+  component `ok`; Node-RED 5.0.12 and dashboard 1.39.0 with the same login, `flows.json`, `platform.yaml`
+  and secrets the same byte for byte, the test flow running; the daemon on 4.7.2, the card's gateway seen
+  again, frames of devices nearby; 10 of 10 clicks from each node without pairing again; npm left
+  nothing of the cut install behind.
+- The two nodes paired one right after the other, as had failed on 1.2.1: both keep the FIBER as their
+  gateway, 5 of 5 clicks each (once).
+- Step 3: a second apply changed nothing. Step 7, a restart: on SSH again after 33 s, everything as
+  before, 6 of 6 clicks each, the gateway seen again.
+- Step 8, the system's updates by hand, over SSH on Wi-Fi: 32 packages (112 MB, downloaded before, through
+  the Mac) installed in 85 s, no question asked, no error, `initramfs-tools` too. The FIBER was off the
+  Wi-Fi for 13 s and the SSH session lived on. After the restart (28 s to SSH): every component up,
+  Node-RED with its flow and login, 10 of 10 clicks each, the gateway seen, `dpkg --audit` empty.
+- Steps 9 and 10, the new image (FIBER Setup 1.4.1's command line, an own image file, `--components
+  none`): written and read back in 208 s; about 40 s after `RESET` on the Wi-Fi with SSH, a host key of its
+  own, the root grown to the eMMC (6.7 GB), `image.json` with `raspios-lite-arm64-2026-12-24`, `sudo` with
+  the login's password, `sudo` deb13u9, `wpasupplicant` deb13u2, `dbus`, glibc and shadow at the versions
+  asked for, no component running, no failed unit.
+- Step 11: every component turned on by the seed, the default route taken away first: exit 0 after 229 s,
+  no download, the seed gone, secrets of its own. Node-RED 5.0.12, the login, a flow, MQTT on 1884 only
+  with the login; the two nodes paired one right after the other again, 10 of 10 clicks each; the card's
+  gateway seen, on the daemon 4.7.2.
+- Step 12, Wi-Fi: switched off for 60 s on the FIBER (`nmcli radio wifi off`; the access point itself
+  was not switched off): back 6 s after it was on again. A restart: SSH after 28 s, everything as before.
+- Step 12, Ethernet (2026-12-30, the cable from the 10.0.0.x network): 10.0.0.114 at 1 Gbit/s beside the
+  Wi-Fi's 192.168.1.148, the cable first (metric 100 against 600). With the Wi-Fi off: SSH by address and
+  by name, Node-RED, ChirpStack, MQTT on 1884, 1883 closed, npm's page in 0.16 s. A restart with the cable
+  in: SSH after 28 s. The cable pulled for 20 s: on the Wi-Fi after 6 s, back on the cable within a
+  second of plugging it in. The display showed the right address both times (the maintainer).
+- The radio on 2026-12-30, after the FIBER was put on the cable: node A at -98 dBm (-78 to -81 the evening
+  before, the same firmware), every click sent twice; node B not heard at all, 0 of 13. Explained by the
+  maintainer the same day: no antenna on the north bridge's jack, and the FIBER moved about 1.5 m farther
+  from the Core Modules that morning. Not a fault of the firmware. Whether the antenna was already off in
+  the evening is not known. With the antenna put back, the FIBER left where it was: node A from -102 to
+  -81 dBm, node B heard again at -100 dBm, 4 of 4 clicks each. No more levels are measured on this unit
+  until `JP16` is turned (the maintainer: pointless before that; T77).
+- One downlink without a device: a proprietary frame at 869.525 MHz given to the gateway over MQTT; the
+  new daemon answered `OK` and counted it (`tx_emitted: 1`).
+- Found on the way: an update whose download is slow or cut (T84).
+- Left on the FIBER: the new image, updated to the published 1.3.0 on 2026-12-30, every component on, login
+  `fiber`, both Core Modules paired, a test flow (tab "T81 session").
+
+- Needs: a FIBER with a RAK5146 card for the test (the same session as T79's and T80's open steps).
+- Done when: a release stands on Raspberry Pi OS Lite of 2026-12-24, tried on a FIBER, and FIBER
+  Setup's side has what it needs to name it.
 
 ## Decisions ahead
 
