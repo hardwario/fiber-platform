@@ -1443,27 +1443,7 @@ come from Raspberry Pi's archive.
 Done when: a unit with the earlier south bridge firmware is flashed by the agent on its own; a
 power cut in the middle of flashing recovers; stopping the agent shows the fallback LED pattern.
 
-Its tasks, T13 to T18, are done; T75 is in progress, T68 and T86 are ahead.
-
-#### T86. An error while the south bridge is silent (D40) (M2)
-
-Today `ports.power`, `leds.set` and `leds.auto` answer `ok` while the south bridge does not answer, and the
-agent sends what was asked when it does again. D40 (2026-12-30): they answer `south_bridge_silent`, and
-nothing of the request is kept.
-
-- [ ] `docs/mqtt-api.md` first: the code in the table again, when it is answered, and what a client that sets
-      its ports and LEDs as `status` comes back `online` may count on: the south bridge's first `Hello`
-      comes after that, so the agent answers `ok` in the first seconds after its start
-- [ ] The agent: a request refused once the south bridge has been silent for longer than that; the state
-      as it was before. A cycle that finds it silent when the port should go on again answers the error,
-      and the port is still wanted on
-- [ ] What `ports/{n}` and the LEDs show stays what was asked while the south bridge answered
-- [ ] Tests: refused while silent, taken in the first seconds, taken again after its `Hello`, the cycle; the
-      table's test holds the code
-- [ ] On a FIBER: the south bridge held silent, `ports.power` asked through `mosquitto_pub`
-
-- Needs: T75's codes, D40 (2026-12-30).
-- Done when: the tests hold it and a FIBER with a silent south bridge answers the error.
+Its tasks, T13 to T18 and T86, are done; T75 is in progress, T68 is ahead.
 
 #### T68. The next embassy release in both firmwares (M2, M5)
 
@@ -1595,6 +1575,37 @@ clusters, signed commands); Yocto images; firmware updates over the air for radi
 revision 1.3 (D9); TLS or a broker inside the agent (D19); a full-screen terminal interface.
 
 ## Tasks done
+
+### T86. An error while the south bridge is silent (D40) (M2)
+
+Done 2026-12-30: the tests, `just check` and `just check-converge` hold it, and `fiber-19cb4010` answered the
+error with its south bridge held in reset. In no release yet (the newest is 1.3.1).
+
+Until then `ports.power`, `leds.set` and `leds.auto` answered `ok` while the south bridge did not answer, and
+the agent sent what was asked when it did again. D40 (2026-12-30): they answer `south_bridge_silent`, and
+nothing of the request is kept.
+
+- [x] `docs/mqtt-api.md` first: the code in the table again, when it is answered, and what a client that sets
+      its ports and LEDs as `status` comes back `online` may count on: the south bridge's first `Hello`
+      comes after that, so the agent answers `ok` in the first 3 s after its start
+- [x] The agent: a request refused once the south bridge has been silent for longer than that; the state
+      as it was before. A cycle that finds it silent when the port should go on again answers the error,
+      and the port is still wanted on
+- [x] What `ports/{n}` and the LEDs show stays what was asked while the south bridge answered
+- [x] Tests: refused while silent, taken in the first seconds, taken again after its `Hello`, the cycle; the
+      table's test holds the code
+- [x] `firmware/south` right again after a silence. Found while trying this on `fiber-19cb4010` with the
+      published 1.3.1 (2026-12-30): held in reset for 5 s and let go, the south bridge answers again (its
+      voltages come), and `firmware/south` stays `silent` until the agent starts again, because its one
+      `Hello` was lost. The agent asks for it every second while the state is `silent`; with that the
+      same reset shows `running` after 1 s
+- [x] `just check-converge` and `just check` (2026-12-30)
+- [x] On a FIBER: the south bridge held in reset (GPIO7 low), `ports.power`, `leds.set` and `leds.auto`
+      through `mosquitto_pub` and `fiber ports off 8` answered `south_bridge_silent`; after it was let go
+      the same request answered `ok`, all ports still on (`fiber-19cb4010`, 2026-12-30)
+
+- Needs: T75's codes, D40 (2026-12-30).
+- Done when: the tests hold it and a FIBER with a silent south bridge answers the error.
 
 ### T28. The Bluetooth profile, written first (M6)
 

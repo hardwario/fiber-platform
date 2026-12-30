@@ -428,6 +428,15 @@ fiber leds auto
 expect 1 fiber leds yellow port2
 firmware=$(fiber firmware) || fail "fiber firmware ended with $?"
 grep -q '^South       running' <<< "$firmware" || fail "fiber firmware"
+# The south bridge falls silent: what needs it is refused and changes nothing (D40).
+kill -STOP "$simulator_pid"
+south_silent() { fiber status > /tmp/status.out 2>&1 && grep -q '^South       silent' /tmp/status.out; }
+wait_for 15 south_silent || fail "fiber status does not show the south bridge silent: $(cat /tmp/status.out)"
+fiber ports off 3 2> /tmp/ports.err && fail "fiber ports off 3 worked without a south bridge"
+grep -q 'the south bridge does not answer; nothing was changed' /tmp/ports.err || fail "fiber ports off 3: $(cat /tmp/ports.err)"
+kill -CONT "$simulator_pid"
+wait_for 15 agent_answers || fail "the south bridge does not come back: $(cat /tmp/status.out)"
+grep -q '^Ports       1 2 3 4 5 6 7 8 on$' /tmp/status.out || fail "the refused request changed the ports: $(cat /tmp/status.out)"
 kill "$agent_pid"
 agent_gone() {
     local code=0

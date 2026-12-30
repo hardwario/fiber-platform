@@ -126,7 +126,8 @@ the two dividers, `vbat` and `vin` mean nothing, and the agent says so.
 ### `HelloRequest`
 
 No payload. The firmware answers with a `Hello`. The agent sends it when it starts, so it never
-has to wait for the firmware to restart to learn who it is.
+has to wait for the firmware to restart to learn who it is, and every second while the south bridge
+counts as silent: the `Hello` a restarted firmware sends can get lost (seen on a FIBER, 2026-12-30).
 
 ## The timing
 

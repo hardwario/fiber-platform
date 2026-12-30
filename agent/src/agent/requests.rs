@@ -75,6 +75,7 @@ impl RecentIds {
 pub enum Code {
     UnknownOp,
     InvalidArgument,
+    SouthBridgeSilent,
     NorthBridgeSilent,
     NoRadio,
     NoBuzzer,
@@ -96,6 +97,7 @@ impl Code {
         match self {
             Code::UnknownOp => "unknown op",
             Code::InvalidArgument => "invalid argument",
+            Code::SouthBridgeSilent => "the south bridge does not answer; nothing was changed",
             Code::NorthBridgeSilent => "the north bridge does not answer",
             Code::NoRadio => "the radio is not there",
             Code::NoBuzzer => "the buzzer is not there",
@@ -224,6 +226,11 @@ fn invalid(id: &str, what: &str) -> Handled {
 /// The ports, as `ports.power` answers them.
 pub fn ports_data(state: &State) -> Value {
     json!({"ports": (1..=8).map(|p| state.port_on(p)).collect::<Vec<_>>()})
+}
+
+/// Whether the south bridge carries out what `op` asks: refused while it is silent (D40).
+pub fn needs_south(op: &str) -> bool {
+    matches!(op, "ports.power" | "leds.set" | "leds.auto")
 }
 
 /// Runs a request on the state.
@@ -464,6 +471,7 @@ mod tests {
         use Code::*;
         let fixed = [
             UnknownOp,
+            SouthBridgeSilent,
             NorthBridgeSilent,
             NoRadio,
             NoBuzzer,

@@ -600,6 +600,15 @@ impl<B: Bus> Agent<B> {
         }
     }
 
+    /// Nothing from the south bridge for [`SILENT_AFTER`]; before its first `Status`, since the
+    /// link opened or the agent started.
+    fn south_is_silent(&self) -> bool {
+        self.last_status
+            .map_or(self.started, |at| at.max(self.started))
+            .elapsed()
+            > SILENT_AFTER
+    }
+
     async fn answer(&mut self, answer: Answer) {
         self.bus
             .publish(format!("{PREFIX}rsp/{}", answer.id), answer.payload(), false)
@@ -628,14 +637,24 @@ impl<B: Bus> Agent<B> {
         self.cycles.retain(|(at, _, _)| *at > now);
         for (_, mask, id) in due {
             self.state.ports |= mask;
-            let data = requests::ports_data(&self.state);
-            self.answer(Answer::ok(&id, Some(data))).await;
+            let answer = if self.south_is_silent() {
+                let error = "the south bridge does not answer; the port goes on when it does";
+                Answer::error(&id, Failure::new(Code::SouthBridgeSilent, error))
+            } else {
+                Answer::ok(&id, Some(requests::ports_data(&self.state)))
+            };
+            self.answer(answer).await;
         }
         match writer {
             Some(writer) => {
-                let last = self.last_status.unwrap_or(self.started);
-                if last.elapsed() > SILENT_AFTER {
+                if self.south_is_silent() {
                     self.state.south_silent();
+                }
+                // Asked again each second until it says who it is: after a reset its first `Hello`
+                // can get lost (seen on a FIBER, 2026-12-30), and after a silence it need not be the
+                // same firmware.
+                if self.state.south.state == FirmwareState::Silent {
+                    writer.send(&Message::HelloRequest).await?;
                 }
                 if !self.hello_seen && self.started.elapsed() > NO_FIRMWARE_AFTER {
                     self.consider_flash(Seen::Silent);
@@ -706,6 +725,11 @@ impl<B: Bus> Agent<B> {
                 },
             };
             self.answer(answer).await;
+            return;
+        }
+        if requests::needs_south(&request.op) && self.south_is_silent() {
+            self.answer(Answer::error(&request.id, Code::SouthBridgeSilent))
+                .await;
             return;
         }
         match requests::handle(&mut self.state, &request) {
@@ -1205,7 +1229,12 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(count(&published, "fiber/status"), before + 1);
 
-            // The south bridge goes quiet: silent, and the power not known.
+            // The south bridge goes quiet in the middle of a cycle: silent, and the power not known.
+            // The cycle ends with the error, its port wanted on again.
+            let cycle =
+                br#"{"id":"r3","op":"ports.power","params":{"port":2,"power":"cycle","seconds":4}}"#.to_vec();
+            bus_tx.send(BusEvent::Request(cycle)).unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
             silent.store(true, Ordering::Relaxed);
             tokio::time::sleep(Duration::from_secs(5)).await;
             assert_eq!(
@@ -1213,6 +1242,53 @@ mod tests {
                 "silent"
             );
             assert_eq!(last(&published, "fiber/power").unwrap()["source"], "unknown");
+            let answer = last(&published, "fiber/rsp/r3").unwrap();
+            assert_eq!(answer["code"], "south_bridge_silent");
+            assert_eq!(last(&published, "fiber/ports/2").unwrap()["power"], true);
+
+            // What needs it is refused now and changes nothing (D40); the rest is answered.
+            let ask = |id: &str, op: &str, params: Value| {
+                let request = serde_json::json!({"id": id, "op": op, "params": params});
+                bus_tx
+                    .send(BusEvent::Request(request.to_string().into_bytes()))
+                    .unwrap();
+            };
+            ask(
+                "s1",
+                "ports.power",
+                serde_json::json!({"port": 1, "power": false}),
+            );
+            ask(
+                "s2",
+                "leds.set",
+                serde_json::json!({"led": "port1", "colour": "red"}),
+            );
+            ask("s3", "leds.auto", serde_json::json!({"led": "all"}));
+            ask("s4", "display.message", serde_json::json!({"text": "hello"}));
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            for id in ["s1", "s2", "s3"] {
+                let answer = last(&published, &format!("fiber/rsp/{id}")).unwrap();
+                assert_eq!(answer["code"], "south_bridge_silent", "{id}");
+            }
+            assert_eq!(last(&published, "fiber/rsp/s4").unwrap()["ok"], true);
+            assert_eq!(last(&published, "fiber/ports/1").unwrap()["power"], true);
+
+            // It speaks again, without a `Hello` of its own: running again, and the same request
+            // is done.
+            silent.store(false, Ordering::Relaxed);
+            tokio::time::sleep(Duration::from_millis(2500)).await;
+            assert_eq!(
+                last(&published, "fiber/firmware/south").unwrap()["state"],
+                "running"
+            );
+            ask(
+                "s5",
+                "ports.power",
+                serde_json::json!({"port": 1, "power": false}),
+            );
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            assert_eq!(last(&published, "fiber/rsp/s5").unwrap()["ok"], true);
+            assert_eq!(last(&published, "fiber/ports/1").unwrap()["power"], false);
         };
         tokio::select! {
             result = run(&mut agent, rd, wr) => panic!("the agent stopped: {result:?}"),
@@ -1822,6 +1898,25 @@ mod tests {
         let answer = last(&published, "fiber/rsp/f1").unwrap();
         assert_eq!(answer["ok"], true);
         assert_eq!(answer["data"]["crc"], format!("0x{CRC:08x}"));
+    }
+
+    /// Without a word from the south bridge yet: a client that sets its ports as `status` comes
+    /// back `online` is answered `ok`, for 3 s from the agent's start.
+    #[tokio::test(start_paused = true)]
+    async fn the_ports_set_as_the_agent_starts() {
+        let published = Rc::new(RefCell::new(Vec::new()));
+        let (mut agent, _bus) = agent_with(Some(CRC), &published);
+        let off = serde_json::json!({"port": 1, "power": false});
+        let request = serde_json::json!({"id": "p1", "op": "ports.power", "params": off});
+        agent.request(request.to_string().as_bytes()).await;
+        assert_eq!(last(&published, "fiber/rsp/p1").unwrap()["ok"], true);
+        run_without_link(&mut agent, Duration::from_secs(4)).await;
+        let on = serde_json::json!({"port": 1, "power": true});
+        assert_eq!(
+            code(&mut agent, &published, "ports.power", on).await,
+            "south_bridge_silent"
+        );
+        assert_eq!(last(&published, "fiber/ports/1").unwrap()["power"], false);
     }
 
     /// The code of the answer to a request.

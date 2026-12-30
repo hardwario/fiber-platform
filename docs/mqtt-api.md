@@ -362,6 +362,7 @@ as `failed`, so a new code needs no new schema number.
 |---|---|---|
 | `unknown_op` | `unknown op` | Any op: there is no such op |
 | `invalid_argument` | `invalid argument: ...` | Any op: a parameter is missing or wrong; the rest says which |
+| `south_bridge_silent` | `the south bridge does not answer; nothing was changed` | `ports.power`, `leds.set`, `leds.auto`, while nothing comes from the south bridge |
 | `north_bridge_silent` | `the north bridge does not answer` | `radio.pairing_open`, also while it is being flashed |
 | `no_radio` | `the radio is not there` | The radio's ops and `firmware.flash` of the north bridge, on a FIBER without the `radio` component |
 | `no_buzzer` | `the buzzer is not there` | `buzzer.beep` |
@@ -377,9 +378,10 @@ as `failed`, so a new code needs no new schema number.
 | `no_such_node` | `no such node` | `radio.node_remove`, `radio.node_rename` |
 | `failed` | any other words | None so far: it is for a failure without a code of its own |
 
-**The south bridge has no code:** while it is `silent`, `ports.power` and the two LED requests answer
-`ok`. The agent keeps what was asked and sends it when the south bridge answers again. `firmware/south`
-says whether it does.
+**While the south bridge is silent** (nothing from it for 3 s, as `firmware/south` counts it),
+`ports.power` and the two LED requests change nothing and answer `south_bridge_silent` (D40). In the
+first 3 s after the agent's start they answer `ok`, also before its first word: a client may set its
+ports and LEDs as soon as `status` is `online`.
 
 ### `ports.power`
 
@@ -392,7 +394,8 @@ Switches the power of a port, or of all of them.
 | `seconds` | For `"cycle"`: 1 to 60; 5 when left out |
 
 `data`: `{"ports":[...]}`, the power of all eight ports after it, from port 1. A cycle answers
-when the port is on again.
+when the port is on again. When the south bridge has fallen silent by then, it answers
+`south_bridge_silent` with other words, and the port goes on when the south bridge answers again.
 
 **Nothing of it is kept:** when the agent starts, every port is on and every LED `auto`, whatever
 a client had set before (seen on a FIBER, 2026-11-19). While the agent is stopped, the south bridge
