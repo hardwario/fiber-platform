@@ -35,6 +35,22 @@ pub static RADIO: Image = Image::new(
     ],
 );
 
+/// A phone: the window for HARDWARIO Manager.
+pub static PHONE: Image = Image::new(
+    8,
+    8,
+    &[
+        0b0011_1110,
+        0b0010_0010,
+        0b0010_0010,
+        0b0010_0010,
+        0b0010_0010,
+        0b0011_1110,
+        0b0011_0110,
+        0b0011_1110,
+    ],
+);
+
 /// A list with a mark on each line: the components.
 pub static COMPONENTS: Image = Image::new(
     8,

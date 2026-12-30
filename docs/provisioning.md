@@ -415,6 +415,14 @@ The `agent` role runs `fiber agent` ([`cli.md`](cli.md)) as a service:
   bridges' ports) and `/sys` as its permissions have it (the
   backlight's PWM); of the devices only the classes `ttyAMA`, `gpiochip`, `i2c` and `spi`; no
   capabilities; IPv4, IPv6 and Unix sockets only.
+- **Bluetooth, for the phone** (T29, [`ble.md`](ble.md)): unblocked (Raspberry Pi OS blocks it), and
+  `bluetoothd` started with our settings, `/etc/fiber/bluetooth.conf`, by the drop-in
+  `bluetooth.service.d/fiber.conf`. The package's own `/etc/bluetooth/main.conf` stays as it is, and is not
+  read. Our file is written once, and the owner's changes stay. With the agent turned off, the drop-in is
+  taken away and Bluetooth is as the system has it, but it stays unblocked.
+- **Wi-Fi, for the phone:** `/etc/polkit-1/rules.d/fiber-agent.rules` lets `fiber-agent`, and nobody else,
+  scan, turn Wi-Fi on, connect, and add or remove connections in NetworkManager. Taken away with the agent
+  turned off.
 - **A restart from the front panel's menu** (D23): the agent writes `/run/fiber-agent/restart`,
   in a directory only it may write to, and `fiber-restart.path` starts `fiber-restart.service`,
   which restarts the FIBER as root. The agent itself keeps no right to.

@@ -22,6 +22,7 @@ use super::display::Picture;
 use super::firmware::{self, Seen, Tries};
 use super::link::{Event, Reader, Writer};
 use super::notify::Notify;
+use super::phone::{self, Phone, Shown};
 use super::power::Source;
 use super::requests::{self, Answer, Code, Failure, Handled, RecentIds};
 use super::screen::{self, Ask, Facts, Screen};
@@ -43,6 +44,9 @@ pub const OTHER_SCHEMA_FRAMES: u32 = 3;
 
 /// The longest an apply runs (`TimeoutStartSec=` of `fiber-platform-apply.service`).
 const APPLY_AT_MOST: Duration = Duration::from_secs(6 * 3600);
+
+/// How long the window for the phone may take to close when the agent ends.
+const PHONE_CLOSES: Duration = Duration::from_secs(3);
 
 /// A probe's topic is sent at least this often.
 pub const THERMOMETER_EVERY: Duration = Duration::from_secs(60);
@@ -131,6 +135,8 @@ pub struct Agent<B: Bus> {
     /// The press that is down has sent a client's message away or stopped a client's pattern:
     /// nothing else of it acts.
     spent: bool,
+    /// The press that is down began on the phone's window: a click of enter closes it.
+    closes_phone: bool,
     /// When the pattern a client asked for ends: a press before then stops it (D26).
     sounding_until: Option<Instant>,
     /// Where the pages find what is not in the state; none in the tests.
@@ -139,6 +145,8 @@ pub struct Agent<B: Bus> {
     pub radio: Option<RadioSide>,
     /// A node that paired, shown over the pages until a press or its time: address, code, until.
     paired_shown: Option<(u32, u32, Instant)>,
+    /// Wi-Fi from the phone (T29); none in most tests.
+    pub phone: Option<Phone>,
 }
 
 /// The radio (T26): its service, the north link, where its nodes are kept, and the north bridge's
@@ -224,10 +232,12 @@ impl<B: Bus> Agent<B> {
             lcd: None,
             lcd_sent: None,
             spent: false,
+            closes_phone: false,
             sounding_until: None,
             sources: None,
             radio: None,
             paired_shown: None,
+            phone: None,
         }
     }
 
@@ -393,6 +403,19 @@ impl<B: Bus> Agent<B> {
                 probes
             },
             message: self.state.display.message.clone(),
+            phone: match self.phone_shown() {
+                Shown::Closed => None,
+                Shown::Note(text) => Some(screen::PhoneFacts::Note(text)),
+                Shown::Window(window) => {
+                    let now = Instant::now();
+                    let left = window.ends(now).saturating_duration_since(now);
+                    Some(screen::PhoneFacts::Window {
+                        left: left.as_millis().div_ceil(1000) as u64,
+                        passkey: window.passkey(),
+                        paired: window.paired(),
+                    })
+                }
+            },
             radio: self.radio.as_ref().map(|radio| {
                 let summary = radio.service.summary();
                 screen::RadioFacts {
@@ -449,6 +472,26 @@ impl<B: Bus> Agent<B> {
         facts
     }
 
+    /// What there is to show of the window for the phone.
+    fn phone_shown(&self) -> Shown {
+        self.phone
+            .as_ref()
+            .map_or(Shown::Closed, |phone| phone.shown.borrow().clone())
+    }
+
+    fn phone_command(&self, command: phone::Command) {
+        if let Some(phone) = &self.phone {
+            let _ = phone.to.send(command);
+        }
+    }
+
+    /// The window for the phone opened, changed or closed: somebody stands in front of it.
+    fn phone_changed(&mut self) {
+        self.state.display.lit_at = Instant::now();
+        self.light();
+        self.draw();
+    }
+
     /// Draws the picture again, and sends it to the LCD when it changed.
     fn draw(&mut self) {
         let facts = self.facts();
@@ -476,10 +519,18 @@ impl<B: Bus> Agent<B> {
         let mut sent_away = false;
         if event.kind == Kind::Press {
             let sounding = self.sounding_until.take().is_some_and(|until| until > at);
+            // The phone's window covers everything: a press only sends its note away, and does nothing
+            // to what is under it. The window itself closes with a click of enter (below).
+            let phone = self.phone_shown();
+            if matches!(phone, Shown::Note(_)) {
+                self.phone_command(phone::Command::Close);
+            }
+            let covered = phone != Shown::Closed;
             // A node that paired, shown over the pages: a press sends it away. A pairing window:
             // a press closes it. Either press does nothing else (docs/front-panel.md).
-            let paired = self.paired_shown.take().is_some_and(|(_, _, until)| until > at);
-            let pairing = !paired
+            let paired = !covered && self.paired_shown.take().is_some_and(|(_, _, until)| until > at);
+            let pairing = !covered
+                && !paired
                 && self
                     .radio
                     .as_ref()
@@ -487,12 +538,13 @@ impl<B: Bus> Agent<B> {
             if pairing {
                 self.radio_request("radio.pairing_cancel").await;
             }
-            sent_away = !paired && !pairing && self.state.display.message.is_some();
+            sent_away = !covered && !paired && !pairing && self.state.display.message.is_some();
             if sent_away {
                 self.state.display.message = None;
                 self.state.display.message_until = None;
             }
-            self.spent = sent_away || sounding || paired || pairing;
+            self.spent = sent_away || sounding || paired || pairing || covered;
+            self.closes_phone = matches!(phone, Shown::Window(_)) && !sounding;
             if let Some(buzzer) = &self.buzzer {
                 if sounding {
                     let _ = buzzer.send(Pattern::Silence);
@@ -501,10 +553,16 @@ impl<B: Bus> Agent<B> {
                 let _ = buzzer.send(Pattern::Click);
             }
         }
+        if self.closes_phone && event.kind == Kind::Click && event.buttons == buttons::ENTER {
+            self.closes_phone = false;
+            self.phone_command(phone::Command::Close);
+        }
         if !self.spent {
             match self.screen.press(event) {
                 Some(Ask::Restart) => self.restart(),
                 Some(Ask::Pair) => self.radio_request("radio.pairing_open").await,
+                Some(Ask::Phone) => self.phone_command(phone::Command::Open),
+                Some(Ask::ForgetPhone) => self.phone_command(phone::Command::Forget),
                 None => {}
             }
         }
@@ -625,6 +683,10 @@ impl<B: Bus> Agent<B> {
             self.apply_radio(effects).await;
         }
         self.state.display.expire(Instant::now());
+        if matches!(self.phone_shown(), Shown::Window(_)) {
+            // Lit as long as the window for the phone is open.
+            self.state.display.lit_at = Instant::now();
+        }
         self.light();
         self.draw();
         let now = Instant::now();
@@ -984,13 +1046,19 @@ impl<B: Bus> Agent<B> {
 
     /// Before the agent ends: the radio's nodes and their counters written, which it otherwise
     /// writes at most every 60 s; without it a counter taken in meanwhile was lost with the agent
-    /// (found in a review, 2026-11-21).
+    /// (found in a review, 2026-11-21). The window for the phone closed, so that Bluetooth is off again.
     pub async fn end(&mut self) {
-        let effects = match &mut self.radio {
-            Some(radio) => radio.service.flush(),
-            None => return,
-        };
-        self.apply_radio(effects).await;
+        if let Some(radio) = &mut self.radio {
+            let effects = radio.service.flush();
+            self.apply_radio(effects).await;
+        }
+        if matches!(self.phone_shown(), Shown::Window(_)) {
+            self.phone_command(phone::Command::Close);
+            if let Some(phone) = &mut self.phone {
+                let closed = phone.shown.wait_for(|shown| !matches!(shown, Shown::Window(_)));
+                let _ = tokio::time::timeout(PHONE_CLOSES, closed).await;
+            }
+        }
     }
 
     /// The local time's offset from UTC, in minutes, for a node's clock.
@@ -1088,7 +1156,17 @@ where
                 None => std::future::pending().await,
             }
         };
+        let phone = async {
+            match &mut agent.phone {
+                Some(phone) => match phone.shown.changed().await {
+                    Ok(()) => {}
+                    Err(_) => std::future::pending().await,
+                },
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
+            () = phone => agent.phone_changed(),
             _ = tick.tick() => agent.tick(link.as_mut().map(|(_, writer)| writer)).await?,
             round = round => agent.round(round).await,
             gesture = gesture => agent.gesture(gesture).await,
@@ -2026,5 +2104,82 @@ mod tests {
             result = run(&mut agent, rd, wr) => panic!("the agent stopped: {result:?}"),
             () = script => {}
         }
+    }
+
+    /// The window for the phone (T29): from the menu, over everything, closed by a click of enter and
+    /// by nothing else.
+    #[tokio::test(start_paused = true)]
+    async fn the_window_for_the_phone() {
+        use crate::agent::buttons::{DOWN, ENTER};
+        use crate::agent::phone::{Command, Window};
+        use crate::agent::screen::{PhoneFacts, View};
+
+        let published = Rc::new(RefCell::new(Vec::new()));
+        let (mut agent, _bus) = agent_with(Some(CRC), &published);
+        let (gestures, rx) = mpsc::channel(8);
+        agent.gestures = Some(rx);
+        let (backlight, mut duty) = mpsc::unbounded_channel();
+        agent.backlight = Some(backlight);
+        let (to, mut commands) = mpsc::unbounded_channel();
+        let (show, shown) = tokio::sync::watch::channel(Shown::Closed);
+        agent.phone = Some(Phone { to, shown });
+        let press = async |button| {
+            for kind in [Kind::Press, Kind::Click] {
+                gestures
+                    .send(ButtonEvent {
+                        buttons: button,
+                        kind,
+                    })
+                    .await
+                    .unwrap();
+            }
+        };
+        let second = Duration::from_secs(1);
+
+        // The menu's second item.
+        press(ENTER).await;
+        press(DOWN).await;
+        press(ENTER).await;
+        run_without_link(&mut agent, second).await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Open);
+        assert!(agent.facts().phone.is_none(), "nothing before the window says so");
+
+        // It covers a client's message, stays lit, and counts down.
+        agent.state.display.message = Some("hello".into());
+        show.send_replace(Shown::Window(Window::open(Instant::now())));
+        run_without_link(&mut agent, 90 * second).await;
+        let left = |agent: &mut Agent<FakeBus>| match agent.facts().phone {
+            Some(PhoneFacts::Window { left, .. }) => left,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(left(&mut agent), 210);
+        assert_eq!(duty.try_recv().unwrap(), 80);
+        assert!(duty.try_recv().is_err(), "never dimmed");
+
+        // Down does nothing, not even to the message under it; enter closes the window, once.
+        press(DOWN).await;
+        run_without_link(&mut agent, second).await;
+        assert!(commands.try_recv().is_err());
+        press(ENTER).await;
+        run_without_link(&mut agent, second).await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Close);
+        assert!(commands.try_recv().is_err());
+        assert_eq!(agent.state.display.message.as_deref(), Some("hello"));
+
+        // A note goes with any press, which does nothing else.
+        show.send_replace(Shown::Note("no Bluetooth found".into()));
+        press(DOWN).await;
+        run_without_link(&mut agent, second).await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Close);
+        show.send_replace(Shown::Closed);
+        assert_eq!(agent.state.display.message.as_deref(), Some("hello"));
+        assert!(matches!(agent.screen.view, View::Page(0)));
+
+        // The agent ends while it is open: closed first, and not waited for for ever.
+        show.send_replace(Shown::Window(Window::open(Instant::now())));
+        let before = Instant::now();
+        agent.end().await;
+        assert_eq!(commands.try_recv().unwrap(), Command::Close);
+        assert_eq!(before.elapsed(), PHONE_CLOSES);
     }
 }

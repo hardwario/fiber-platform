@@ -4,3 +4,21 @@
     name: fiber-agent
     state: restarted
     daemon_reload: true
+
+# Only where it runs: somebody may have turned Bluetooth off, or masked it.
+- name: Bluetooth's service, read again
+  listen: Restart Bluetooth
+  ansible.builtin.systemd_service:
+    name: bluetooth
+    daemon_reload: true
+  register: agent_bluetooth_service
+  when: fiber.wanted != 'image'
+
+- name: Bluetooth with the settings it has now
+  listen: Restart Bluetooth
+  ansible.builtin.systemd_service:
+    name: bluetooth
+    state: restarted
+  when:
+    - fiber.wanted != 'image'
+    - agent_bluetooth_service.status.ActiveState == 'active'

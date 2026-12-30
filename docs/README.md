@@ -13,7 +13,7 @@ says only what the directory is and how to build it.
 | [`mqtt-api.md`](mqtt-api.md) | The agent's MQTT API: its topics, its requests |
 | [`front-panel.md`](front-panel.md) | The LCD's pages, the buttons, the menu (a draft, T20, T21) |
 | [`examples.md`](examples.md) | Clients of the MQTT API to copy: the command line, Python, Rust, Node-RED flows (T31) |
-| [`ble.md`](ble.md) | The Bluetooth profile for HARDWARIO Manager (a draft, T28) |
+| [`ble.md`](ble.md) | The Bluetooth profile for HARDWARIO Manager, and the FIBER's side of it (T29) |
 | [`firmware/south-link.md`](firmware/south-link.md) | The serial link between the agent and the south bridge |
 | [`firmware/north-link.md`](firmware/north-link.md) | The serial link between the agent and the north bridge, the radio (a draft, T25) |
 | [`firmware/south.md`](firmware/south.md) | The south bridge's firmware: what it does, its pins, its faults, the option bytes |

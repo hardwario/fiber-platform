@@ -40,6 +40,11 @@ impl Paths {
         self.under("/var/lib/fiber/agent/flash-tries.json")
     }
 
+    /// The Bluetooth address of the phone that paired last (D34; `docs/ble.md`).
+    pub fn phone(&self) -> PathBuf {
+        self.under("/var/lib/fiber/agent/phone.json")
+    }
+
     /// The radio's nodes, their keys and the gateway's address (D8; `docs/mqtt-api.md`).
     pub fn radio_nodes(&self) -> PathBuf {
         self.under("/var/lib/fiber/radio/nodes.json")

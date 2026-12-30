@@ -60,15 +60,21 @@ row, and turns the page as the button goes down, not when it comes up.
 
 ## The menu
 
+From the top: *Pair a node*, *Set up from the phone*, *Forget the phone*, *About*, *Restart*, *Back*. The
+menu goes from edge to edge, because *Set up from the phone* takes all 21 characters of a line, and its
+scroll bar is one column of pixels on the right. HARDWARIO Manager names that item word for word, in
+English: it is not renamed without the app.
+
 - **About:** the versions: the `fiber` program, the south bridge's firmware, the pinned TOWER
   revision. Any button goes back.
 - **Pair a node** (T26) opens a pairing window of 60 s, as `radio.pairing_open` does.
 - **Restart** asks first ("No" is the first choice), then restarts the FIBER. The agent has no
   right to do that itself: it writes `/run/fiber-agent/restart`, and `fiber-restart.path` has
   the system restart (D23).
-- **Set up from the phone** comes with the Bluetooth profile (T29, [`ble.md`](ble.md)).
-- **Forget the phone** removes the bond of the phone that paired last (D34); it comes with
-  *Set up from the phone* (T29).
+- **Set up from the phone** (T29) lets a phone with HARDWARIO Manager put the FIBER on Wi-Fi
+  ([`ble.md`](ble.md)): it opens the window below.
+- **Forget the phone** (T29) asks first ("No" is the first choice), then removes the bond of the phone
+  that paired last (D34). The next time it needs the passkey again. What came of it shows until a press.
 
 ## Over the pages
 
@@ -76,6 +82,12 @@ row, and turns the page as the button goes down, not when it comes up.
   step and the FIBER's address, until it ends. While the component downloads something, the step
   makes room for "downloading" and how many minutes it has taken so far: on a slow connection that
   can be long, and the FIBER does not hang.
+- **The window for the phone** shows "Phone setup", the FIBER's name, the time left (`4:32`) and what to do:
+  open HARDWARIO Manager. While a phone pairs, the six digits to type into it, big. Once it has
+  paired, "Phone connected". The backlight stays lit. A click of *enter* closes the window; *up* and *down*
+  do nothing, so that nobody ends it by lighting the display. When it cannot open (Bluetooth does not
+  answer), the page says why until a press. It shows over everything else, an apply too: somebody stands
+  in front of it with a phone.
 - **A pairing window** (from the menu, MQTT or `fiber radio pair`) shows "Pairing", the seconds
   left in big digits, and a word to put the node into pairing mode. Any press closes the window,
   and does nothing else.

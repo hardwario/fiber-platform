@@ -56,3 +56,54 @@
   ansible.builtin.systemd_service:
     name: fiber-restart.path
     enabled: true
+
+# The phone (docs/ble.md): bluetoothd with the FIBER's settings, and the right to put the FIBER on Wi-Fi.
+# Raspberry Pi OS has BlueZ, polkit and NetworkManager; without one of them the agent says so when the menu
+# asks for the phone.
+- name: Bluetooth's settings, written once
+  ansible.builtin.copy:
+    src: bluetooth.conf
+    dest: /etc/fiber/bluetooth.conf
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+
+- name: Whether Bluetooth's service is there
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/bluetooth.service
+  register: agent_bluetooth
+
+- name: The directory for a drop-in of Bluetooth's service
+  ansible.builtin.file:
+    path: /etc/systemd/system/bluetooth.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: agent_bluetooth.stat.exists
+
+- name: Bluetooth's service with these settings
+  ansible.builtin.copy:
+    src: bluetooth-dropin.conf
+    dest: /etc/systemd/system/bluetooth.service.d/fiber.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_bluetooth.stat.exists
+  notify: Restart Bluetooth
+
+- name: Whether polkit is there
+  ansible.builtin.stat:
+    path: /etc/polkit-1/rules.d
+  register: agent_polkit
+
+# polkit reads its rules again by itself.
+- name: The agent may put the FIBER on Wi-Fi
+  ansible.builtin.copy:
+    src: fiber-agent.rules
+    dest: /etc/polkit-1/rules.d/fiber-agent.rules
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_polkit.stat.exists

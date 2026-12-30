@@ -24,3 +24,22 @@
     state: stopped
     enabled: false
   when: agent_restart_unit.stat.exists
+
+# Bluetooth as the system has it again, and no right left behind. It stays unblocked: something else may use
+# it by now.
+- name: Bluetooth's service with its own settings again
+  ansible.builtin.file:
+    path: /etc/systemd/system/bluetooth.service.d/fiber.conf
+    state: absent
+  notify: Restart Bluetooth
+
+- name: The directory for the drop-in, if nothing else is in it
+  ansible.builtin.command:
+    argv: [rmdir, --ignore-fail-on-non-empty, /etc/systemd/system/bluetooth.service.d]
+    removes: /etc/systemd/system/bluetooth.service.d
+  changed_when: false
+
+- name: The right to put the FIBER on Wi-Fi taken back
+  ansible.builtin.file:
+    path: /etc/polkit-1/rules.d/fiber-agent.rules
+    state: absent

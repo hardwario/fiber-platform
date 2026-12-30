@@ -59,7 +59,8 @@ FIBER Setup writes the release it was tested with. Seen on a FIBER on the bench
 
 Not tried yet: ChirpStack with a concentrator card in the FIBER, a LoRaWAN gateway on the network
 (one simulated on a computer reached ChirpStack on a FIBER through UDP port 1700), the radio for
-24 hours (a 9-hour run lost no event). Bluetooth is not written yet.
+24 hours (a 9-hour run lost no event). Wi-Fi from a phone over Bluetooth is written, and was not
+tried with a phone.
 
 [`TASKS.md`](TASKS.md) lists every task, what is in progress and what is done.
 

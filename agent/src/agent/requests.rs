@@ -89,6 +89,12 @@ pub enum Code {
     PairingOpen,
     NodesFull,
     NoSuchNode,
+    /// The next three only over Bluetooth (`docs/ble.md`, "The requests").
+    WrongPassword,
+    NoSuchNetwork,
+    NoAddress,
+    /// What has no code of its own.
+    Failed,
 }
 
 impl Code {
@@ -111,6 +117,10 @@ impl Code {
             Code::PairingOpen => "a pairing window is open already",
             Code::NodesFull => "16 nodes already",
             Code::NoSuchNode => "no such node",
+            Code::WrongPassword => "wrong password",
+            Code::NoSuchNetwork => "no such network",
+            Code::NoAddress => "joined the network, but got no address from it",
+            Code::Failed => "failed",
         }
     }
 }
@@ -488,6 +498,7 @@ mod tests {
             WrongChip,
             ReadoutProtected,
             FlashFailed,
+            Failed,
         ];
         let name = |code: Code| json!(code).as_str().unwrap().to_owned();
         let rows: Vec<(&str, &str)> = DOCUMENT
@@ -499,11 +510,6 @@ mod tests {
             .map_while(|line| line.strip_prefix("| `")?.split_once("` | "))
             .collect();
         let mut documented: Vec<String> = rows.iter().map(|(code, _)| code.to_string()).collect();
-        assert_eq!(
-            documented.pop().as_deref(),
-            Some("failed"),
-            "for what has no code"
-        );
         documented.sort();
         let mut codes: Vec<String> = fixed.iter().chain(&varied).map(|code| name(*code)).collect();
         codes.sort();
@@ -512,6 +518,27 @@ mod tests {
             let (_, row) = rows.iter().find(|(shown, _)| *shown == name(code)).unwrap();
             assert!(row.starts_with(&format!("`{}`", code.words())), "{code:?}: {row}");
         }
+    }
+
+    /// The ones only `wifi.connect` answers are in the other document.
+    #[test]
+    fn the_codes_over_bluetooth() {
+        let document = include_str!("../../../docs/ble.md");
+        for code in [Code::WrongPassword, Code::NoSuchNetwork, Code::NoAddress] {
+            let name = json!(code).as_str().unwrap().to_owned();
+            assert!(document.contains(&format!("`{name}`")), "{name}");
+            assert!(!DOCUMENT.contains(&format!("| `{name}` |")), "{name}");
+        }
+        // The document's example of a refusal is the agent's.
+        let shown = document
+            .lines()
+            .find(|line| line.contains(r#""ok":false"#))
+            .unwrap();
+        let answer = Answer::error("a2", Code::WrongPassword).payload();
+        assert_eq!(
+            serde_json::from_str::<Value>(&answer).unwrap(),
+            serde_json::from_str::<Value>(shown).unwrap()
+        );
     }
 
     #[test]

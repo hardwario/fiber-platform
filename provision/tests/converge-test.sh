@@ -591,6 +591,13 @@ agent_pid=$(systemctl show -p MainPID --value fiber-agent)
 [ "$(stat -c %U "/proc/$agent_pid")" = fiber-agent ] || fail "the agent does not run as the user fiber-agent"
 grep -q '^CapEff:[[:space:]]*0000000000000000$' "/proc/$agent_pid/status" || fail "the agent has capabilities"
 [ -f /etc/fiber/agent.toml ] || fail "the agent's settings file is not there"
+# The phone (T29): Bluetooth restarted with the FIBER's settings, and the right for Wi-Fi.
+grep -q 'bluetoothd -f /etc/fiber/bluetooth.conf ;' < <(systemctl show -p ExecStart --value bluetooth) ||
+    fail "Bluetooth does not have the FIBER's settings: $(systemctl show -p ExecStart --value bluetooth)"
+systemctl is-active --quiet bluetooth || fail "Bluetooth does not run"
+grep -q '^Client = false$' /etc/fiber/bluetooth.conf || fail "Bluetooth's settings are not there"
+[ "$(stat -c %U:%a /etc/polkit-1/rules.d/fiber-agent.rules)" = root:644 ] || fail "the agent has no right for Wi-Fi"
+echo '# mine' >> /etc/fiber/bluetooth.conf
 fiber firmware chip south 2> /tmp/chip.err && fail "fiber firmware chip ran beside the agent"
 grep -q 'is in use by another program' /tmp/chip.err || fail "fiber firmware chip does not see the agent's lock: $(cat /tmp/chip.err)"
 thermometer_shown() { fiber thermometers > /tmp/thermometers.out 2>&1 && grep -q "^Port 3      28-0000034a5b1c  $1\$" /tmp/thermometers.out; }
@@ -618,6 +625,7 @@ grep -q 'the buzzer is not there' /tmp/beep.err || fail "fiber buzzer beep: $(ca
 [ "$(systemctl show -p MainPID --value fiber-agent)" = "$agent_pid" ] || fail "the agent was restarted (by its watchdog?)"
 fiber platform apply | tee /tmp/apply.out
 grep -q '^agent: up, nothing changed$' /tmp/apply.out || fail "the second apply changed the agent"
+grep -q '^# mine$' /etc/fiber/bluetooth.conf || fail "the second apply wrote Bluetooth's settings again"
 
 say "10b. The footprint: every path the platform added is a package's, its own, or listed"
 snapshot > /root/after.txt
@@ -723,6 +731,10 @@ rm /run/fiber/platform/restart-needed
 ! systemctl is-enabled --quiet fiber-restart.path || fail "the restart's watch still starts with the FIBER"
 wait_for 10 agent_gone || fail "fiber/status does not say the agent is offline"
 [ -f /etc/fiber/agent.toml ] || fail "the agent's settings are gone"
+[ ! -e /etc/systemd/system/bluetooth.service.d ] || fail "Bluetooth still has the FIBER's settings"
+grep -q 'bluetoothd ;' < <(systemctl show -p ExecStart --value bluetooth) || fail "Bluetooth was not read again"
+systemctl is-active --quiet bluetooth || fail "Bluetooth does not run any more"
+[ ! -e /etc/polkit-1/rules.d/fiber-agent.rules ] || fail "the agent still has the right for Wi-Fi"
 umount /boot/firmware
 kill "$simulator_pid" "$socat_pid" 2> /dev/null || true
 # socat takes its links away as it ends: wait for it before the directory goes.

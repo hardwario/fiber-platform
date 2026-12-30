@@ -73,6 +73,9 @@ def main():
             return True
         if os.path.islink(path) and os.path.realpath(path) in owned:
             return True
+        # The directory a listed file is in, such as the drop-ins of a package's service.
+        if any(p.startswith(path + "/") for p in footprint):
+            return True
         return any(path == p or path.startswith(p.rstrip("/") + "/") or fnmatch.fnmatch(path, p) for p in footprint)
 
     new = sorted(read_lines(after) - read_lines(before))

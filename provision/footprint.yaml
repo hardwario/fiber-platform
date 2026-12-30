@@ -45,6 +45,8 @@ paths:
   - {path: /etc/systemd/system/fiber-restart.path, by: agent}
   - {path: /etc/systemd/system/fiber-restart.service, by: agent}
   - {path: /etc/systemd/system/paths.target.wants/fiber-restart.path, by: agent}
+  - {path: /etc/systemd/system/bluetooth.service.d/fiber.conf, by: agent}
+  - {path: /etc/polkit-1/rules.d/fiber-agent.rules, by: agent}
 
   # node-red. Node-RED itself is npm's, in /usr/lib/node_modules, not a Debian package's; its
   # unit is named as Node-RED's own installer names it.

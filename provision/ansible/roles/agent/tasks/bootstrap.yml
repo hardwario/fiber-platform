@@ -3,6 +3,23 @@
 - name: A changed unit or user takes effect first
   ansible.builtin.meta: flush_handlers
 
+# Raspberry Pi OS blocks Bluetooth until somebody wants it. systemd keeps this over a restart. Read from
+# /sys and not asked of `rfkill`: a system without Bluetooth has neither.
+- name: Whether Bluetooth is blocked
+  ansible.builtin.shell:
+    cmd: |
+      for radio in /sys/class/rfkill/*; do
+          if grep -qsx bluetooth "$radio/type"; then cat "$radio/soft"; fi
+      done
+  register: agent_blocked
+  changed_when: false
+
+- name: Bluetooth is not blocked
+  ansible.builtin.command:
+    argv: [rfkill, unblock, bluetooth]
+  when: "'1' in agent_blocked.stdout_lines"
+  changed_when: true
+
 - name: The agent runs
   ansible.builtin.systemd_service:
     name: fiber-agent

@@ -22,15 +22,24 @@ const RADIO_PAGE: usize = 4;
 const ABOUT: u16 = 1;
 const RESTART: u16 = 2;
 const PAIR: u16 = 3;
+const PHONE: u16 = 4;
+const FORGET_PHONE: u16 = 5;
 
 static RESTART_MENU: Menu = Menu::new(
     "Restart the FIBER?",
     &[Item::back("No"), Item::action("Yes, restart", RESTART)],
 );
+static FORGET_MENU: Menu = Menu::new(
+    "Forget the phone?",
+    &[Item::back("No"), Item::action("Yes, forget it", FORGET_PHONE)],
+);
+/// *Set up from the phone* is what HARDWARIO Manager calls the item, word for word.
 static MENU: Menu = Menu::new(
     "Menu",
     &[
         Item::action("Pair a node", PAIR),
+        Item::action("Set up from the phone", PHONE),
+        Item::submenu("Forget the phone", &FORGET_MENU),
         Item::action("About", ABOUT),
         Item::submenu("Restart", &RESTART_MENU),
         Item::back("Back"),
@@ -43,6 +52,22 @@ pub enum Ask {
     Restart,
     /// Open a pairing window (T26).
     Pair,
+    /// Open the window for the phone (T29).
+    Phone,
+    ForgetPhone,
+}
+
+/// What the window for the phone shows (T29).
+#[derive(Clone, Debug, PartialEq)]
+pub enum PhoneFacts {
+    /// It is open: the seconds left, the digits to type into the phone, whether the phone has paired.
+    Window {
+        left: u64,
+        passkey: Option<u32>,
+        paired: bool,
+    },
+    /// Until a press.
+    Note(String),
 }
 
 /// What the radio's page and the pairing overlays show (T26).
@@ -98,6 +123,8 @@ pub struct Facts {
     pub versions: Vec<(&'static str, String)>,
     /// The radio; none without one.
     pub radio: Option<RadioFacts>,
+    /// The window for the phone, while there is something of it to show.
+    pub phone: Option<PhoneFacts>,
 }
 
 /// What the screen shows under the overlays.
@@ -147,6 +174,15 @@ impl Screen {
                         // The window shows over the pages; the radio's page is under it.
                         self.view = View::Page(RADIO_PAGE);
                         return Some(Ask::Pair);
+                    }
+                    Some(Outcome::Action(action @ (PHONE | FORGET_PHONE))) => {
+                        // What comes of it shows over the first page, which has the address.
+                        self.view = View::Page(0);
+                        return Some(if action == PHONE {
+                            Ask::Phone
+                        } else {
+                            Ask::ForgetPhone
+                        });
                     }
                     Some(Outcome::Action(RESTART)) => {
                         self.view = View::Restarting;
@@ -463,6 +499,74 @@ fn draw_paired(node: u32, sas: u32) -> Picture {
     picture
 }
 
+/// The window for the phone: how to begin, then the digits to type into it, then that it is there.
+/// The time left all along.
+fn draw_phone(name: &str, phone: &PhoneFacts) -> Picture {
+    let mut picture = Picture::new();
+    let mut canvas = picture.canvas();
+    title(&mut canvas, &icons::PHONE, "Phone setup", None);
+    match phone {
+        PhoneFacts::Note(text) => lines(&mut canvas, &wrapped(text)),
+        PhoneFacts::Window {
+            left,
+            passkey,
+            paired,
+        } => {
+            let time = format!("{}:{:02}", left / 60, left % 60);
+            canvas.text(127, 0, &time, &STYLE.inverted().align(Align::Right));
+            canvas.text(1, 14, name, &STYLE);
+            match passkey {
+                Some(passkey) => {
+                    canvas.text(64, 27, &format!("{passkey:06}"), &BIG.align(Align::Center));
+                    canvas.text(1, 52, "Type it into the phone", &SMALL);
+                }
+                None if *paired => {
+                    canvas.text(1, 32, "Phone connected", &MEDIUM);
+                }
+                None => {
+                    canvas.text(1, 30, "Open HARDWARIO", &STYLE);
+                    canvas.text(1, 42, "Manager on the phone.", &STYLE);
+                }
+            }
+        }
+    }
+    picture
+}
+
+/// A text in lines of 21 characters, broken between words.
+fn wrapped(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= 21 => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
+}
+
+/// The menu, from edge to edge: an item takes the whole width, so the scroll bar is one column on the
+/// right, as far down as the choice is.
+fn draw_menu(canvas: &mut Canvas<'_>, menu: &mut MenuState) {
+    let style = MenuStyle {
+        padding: 0,
+        ..MenuStyle::new(&SPLEEN_6X12)
+    };
+    // 4 columns wider than the display: the menu's own scroll bar falls beside it.
+    menu.render_in(canvas, Rect::new(0, 0, 132, 64), &Table::new([]), &style);
+    let (items, shown) = (menu.menu().items.len() as i32, 3);
+    if items > shown {
+        let (top, height) = (15, 49);
+        canvas.fill_rect(Rect::new(126, top, 2, height), Color::White);
+        let thumb = height / items;
+        let y = top + (height - thumb) * menu.selected() as i32 / (items - 1);
+        canvas.vline(127, y, thumb, Color::Black);
+    }
+}
+
 /// An apply that runs: its component, the steps done of all of them as a bar, the step or how long
 /// a download takes, and the address, which nothing else shows meanwhile.
 fn draw_apply(apply: &ApplyFacts, address: Option<&str>) -> Picture {
@@ -486,9 +590,12 @@ fn draw_apply(apply: &ApplyFacts, address: Option<&str>) -> Picture {
     picture
 }
 
-/// The picture: an apply that runs, else a node that paired, a pairing window, a client's message,
-/// else the view.
+/// The picture: the window for the phone, else an apply that runs, a node that paired, a pairing window,
+/// a client's message, else the view.
 pub fn draw(screen: &mut Screen, facts: &Facts) -> Picture {
+    if let Some(phone) = &facts.phone {
+        return draw_phone(&facts.name, phone);
+    }
     if let Some(apply) = &facts.apply {
         return draw_apply(apply, facts.addresses.first().map(String::as_str));
     }
@@ -524,7 +631,7 @@ pub fn draw(screen: &mut Screen, facts: &Facts) -> Picture {
                 _ => page_radio(&mut canvas, facts),
             }
         }
-        View::Menu(menu) => menu.render(&mut canvas, &Table::new([]), &MenuStyle::new(&SPLEEN_6X12)),
+        View::Menu(menu) => draw_menu(&mut canvas, menu),
         View::Restarting => {
             title(&mut canvas, &icons::RESTART, "Restarting", None);
             lines(
@@ -633,6 +740,7 @@ mod tests {
                 pairing: None,
                 paired: None,
             }),
+            phone: None,
         }
     }
 
@@ -723,6 +831,32 @@ mod tests {
         same_as_stored("page-no-radio", &draw(&mut screen, &facts));
     }
 
+    /// The window for the phone, over everything else, an apply too.
+    #[test]
+    fn the_window_for_the_phone() {
+        let mut screen = Screen::default();
+        let mut facts = facts();
+        facts.apply = Some(ApplyFacts::default());
+        facts.message = Some("Back in\n5 minutes".into());
+        let mut show = |name, phone| {
+            facts.phone = Some(phone);
+            same_as_stored(name, &draw(&mut screen, &facts));
+        };
+        let window = |passkey, paired| PhoneFacts::Window {
+            left: 272,
+            passkey,
+            paired,
+        };
+        show("phone", window(None, false));
+        show("phone-passkey", window(Some(12345), false));
+        show("phone-connected", window(None, true));
+        show("phone-note", PhoneFacts::Note("The phone is forgotten.".into()));
+        assert_eq!(
+            wrapped("no D-Bus: No such file or directory"),
+            ["no D-Bus: No such", "file or directory"]
+        );
+    }
+
     #[test]
     fn the_buttons() {
         let mut screen = Screen::default();
@@ -751,24 +885,42 @@ mod tests {
         same_as_stored("menu", &draw(&mut screen, &facts()));
         assert_eq!(screen.press(click(ENTER)), Some(Ask::Pair));
         assert!(matches!(screen.view, View::Page(RADIO_PAGE)));
+        // The phone: its window, and forgetting it, which asks first.
+        screen.press(click(ENTER));
+        screen.press(down(DOWN));
+        same_as_stored("menu-phone", &draw(&mut screen, &facts()));
+        assert_eq!(screen.press(click(ENTER)), Some(Ask::Phone));
+        assert!(matches!(screen.view, View::Page(0)));
+        screen.press(click(ENTER));
+        screen.press(down(DOWN));
+        screen.press(down(DOWN));
+        assert_eq!(screen.press(click(ENTER)), None);
+        same_as_stored("menu-forget", &draw(&mut screen, &facts()));
+        screen.press(down(DOWN));
+        assert_eq!(screen.press(click(ENTER)), Some(Ask::ForgetPhone));
+        assert!(matches!(screen.view, View::Page(0)));
         // About, and back to the pages.
         screen.press(click(ENTER));
+        screen.press(down(DOWN));
+        screen.press(down(DOWN));
         screen.press(down(DOWN));
         screen.press(click(ENTER));
         assert!(matches!(screen.view, View::About));
         same_as_stored("about", &draw(&mut screen, &facts()));
         screen.press(click(UP));
         assert!(matches!(screen.view, View::Menu(_)));
-        screen.press(down(DOWN));
-        screen.press(down(DOWN));
-        screen.press(down(DOWN));
+        for _ in 0..5 {
+            screen.press(down(DOWN));
+        }
+        same_as_stored("menu-end", &draw(&mut screen, &facts()));
         assert_eq!(screen.press(click(ENTER)), None);
         assert!(matches!(screen.view, View::Page(0)));
 
         // Restart asks first: "No" is the first choice, "Yes, restart" the second.
         screen.press(click(ENTER));
-        screen.press(down(DOWN));
-        screen.press(down(DOWN));
+        for _ in 0..4 {
+            screen.press(down(DOWN));
+        }
         assert_eq!(screen.press(click(ENTER)), None);
         same_as_stored("menu-restart", &draw(&mut screen, &facts()));
         assert_eq!(screen.press(click(ENTER)), None);

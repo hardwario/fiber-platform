@@ -1,11 +1,12 @@
 # Bench checks
 
-Six questions that documents cannot answer. Each takes minutes on a real FIBER and each removes a
+Seven questions that documents cannot answer. Each takes minutes on a real FIBER and each removes a
 risk from the plan, so they come before the work that depends on them (`TASKS.md`: T2 for checks
-1 to 3 and 6, T22 for check 4, T3 for check 5).
+1 to 3 and 6, T22 for check 4, T3 for check 5, T29 for check 7).
 
 **Status: checks 5 (2026-11-17), 1 and 2 (2026-11-19) and 3 (2026-12-14) are answered; checks 4
-and 6 in part (2026-11-19 to 21, 2026-12-12). Check 1 on one unit only.** Fill in the result and
+and 6 in part (2026-11-19 to 21, 2026-12-12), and check 7 without a phone (2026-12-30). Check 1 on one unit
+only.** Fill in the result and
 the date as they are answered.
 
 What is needed: a FIBER-R2 rev 2.1 reachable over SSH, written by FIBER Setup with the FIBER
@@ -403,3 +404,28 @@ More that the bench showed (2026-11-19), with the platform installed:
   firmware, read through an strace of the agent: the reference 1512 to 1516 on PoE and on
   battery, so a supply of 3.30 V; on PoE the input 12.07 V and the cell 3.25 V, charging; on
   battery the cell 3.17 V and the input 0.03 V. Not checked with a meter.
+
+## 7. Does a phone pair, and put the FIBER on Wi-Fi?
+
+T29, [`ble.md`](ble.md). It needs a phone with a HARDWARIO Manager that knows the profile, a Wi-Fi network
+whose password you may type, and the FIBER on its Ethernet cable, so that a network that does not work locks
+nobody out. The agent says in its journal what happens: `journalctl -fu fiber-agent`.
+
+**Without a phone** (2026-12-30, `fiber-19cb4010`, BlueZ 5.82, a build before the release): the window opens
+from the menu and closes by *enter* and with the agent; on the air the service in the advertisement and the
+name in the scan response, every 100 to 150 ms (`btmon`); Bluetooth off before and after; a scan as the user
+`fiber-agent` gives 14 to 17 networks in 4 to 8 s.
+
+| What | Expected | Result |
+|---|---|---|
+| The app's list, after *Set up from the phone* | The FIBER is there in a few seconds, with its name | Not tried |
+| The app connects and reads `info` | No passkey asked yet, on an iPhone too | Not tried |
+| A wrong passkey | Refused; the app can try again, and the display shows new digits | Not tried |
+| The right passkey | *Phone connected* on the display, the time back at 5:00 | Not tried |
+| The scan | The networks around, the strongest first, one entry each | Not tried |
+| A wrong Wi-Fi password | `wrong_password` in less than 40 s; the FIBER back on the network it was on | Not tried |
+| The right password | The address in the app; still there after a restart of the FIBER | Not tried |
+| The same phone again, after a new press | No passkey | Not tried |
+| *Forget the phone*, then the same phone | The passkey again (on an iPhone after *Forget This Device*) | Not tried |
+| Another phone | Its bond takes the place of the first one's | Not tried |
+| A second phone while one is connected | Does not see the FIBER | Not tried |

@@ -2,9 +2,9 @@
 
 How the pieces of the FIBER platform fit together, and why they are cut this way.
 
-**Status:** built as this page has it, but for Bluetooth, and run on a FIBER on the bench
-(2026-11-19 to 21); `TASKS.md` has the milestones, what is done and what was seen on a FIBER. The
-decisions behind it are numbered there (D1, D2, ...).
+**Status:** built as this page has it, and run on a FIBER on the bench (2026-11-19 to 21), but for
+Wi-Fi from the phone, which no phone has tried yet (T29); `TASKS.md` has the milestones, what is done and
+what was seen on a FIBER. The decisions behind it are numbered there (D1, D2, ...).
 
 ## The pieces
 
@@ -74,12 +74,15 @@ down.
   master per port), behind a trait so a userspace driver can replace it. The LCD is drawn through
   `spidev` with TOWER's `tower-hmi` framebuffer and menus. Buttons and buzzer use the GPIO
   character device. The clock is the kernel's business.
+- **The phone.** Wi-Fi from HARDWARIO Manager ([`ble.md`](ble.md)) runs beside the core task, and
+  only from a press on the front panel until its window ends: BlueZ and NetworkManager over D-Bus
+  (`zbus`, in pure Rust), no Bluetooth or Wi-Fi of our own.
 - **Command line.** Every subcommand that reads or commands the board is a client of the MQTT API,
   so everything the command line can do, a Node-RED flow can do too, flashing included. The
   exceptions: `fiber doctor` only reads what Linux shows of the hardware, and `fiber firmware
   chip` talks to a bootloader directly and needs the agent stopped.
-- **Privileges.** The user `fiber-agent`, in the serial, GPIO, I2C and SPI groups (Bluetooth comes
-  with M6), under `fiber-agent.service`: no capabilities, the system read-only, only the board's
+- **Privileges.** The user `fiber-agent`, in the serial, GPIO, I2C and SPI groups, with a
+  polkit rule for NetworkManager's Wi-Fi, under `fiber-agent.service`: no capabilities, the system read-only, only the board's
   device classes, and a watchdog its loop feeds ([`provisioning.md`](provisioning.md), "The
   agent"). No TLS and no broker inside the agent: it requires the local Mosquitto.
 

@@ -35,6 +35,62 @@ is done, long before the rest of M5.
 
 ## Tasks in progress
 
+### T29. Wi-Fi from the phone (M6)
+
+State (2026-12-30): started at the maintainer's word, after T75 and T86. Read and checked first, on
+`fiber-19cb4010` (1.3.1, reading only) and in the sources of BlueZ 5.82 and NetworkManager 1.52.1:
+Bluetooth is soft-blocked on the image; nothing else sets `bluetoothd`'s `ExecStart`; any user may talk to
+BlueZ over D-Bus, and NetworkManager asks polkit; `[GATT] Client = false` turns the GATT client off only for
+a device that connects to the FIBER, so a program of the user's that reads Bluetooth sensors is not touched;
+FIBER Setup writes the Wi-Fi country also without a Wi-Fi network. The documents, the agent's code with its
+tests (`zbus` 5.19.2; BlueZ and NetworkManager made up on a socket pair) and the role are written and
+committed. HARDWARIO Manager quotes *Set up from the phone* word for word, which is one character more than
+the menu had room for, so the menu is drawn from edge to edge now.
+
+On the bench without a phone (2026-12-30, a bench build run through drop-ins in `/run`, the files of the role
+put there by hand): the menu's item, pressed by pulling the buttons' lines low, opens the window; BlueZ takes
+the service and the advertisement; on the air (`btmon`) the service's UUID in the advertisement (21 bytes,
+flags 0x04) and the name in the scan response, every 100 to 150 ms (BlueZ's own 1.28 s was too slow for
+somebody who waits); *up* and *down* leave it open, *enter* closes it, an agent that is stopped closes it,
+and each time Bluetooth is off again. As the user `fiber-agent`: the state of both networks, a scan with 14
+to 17 networks (4 to 8 s), and a network that is not there refused as `no_such_network`. The FIBER's Wi-Fi
+was not changed. A window nobody used closed by itself after 5:00. The bench build is off again and
+Bluetooth blocked as before; `target/t29/on.sh` and `off.sh` put it there and take it away.
+
+The `fiber` program grew from 6.6 MB (1.3.1) to 11.7 MB and the release archive from 2.6 MB to 4.3 MB; `zbus`
+brings 42 packages. Whether it can be smaller was not looked into.
+
+Next: the bench with a phone and the maintainer (what it needs is in `docs/bench-checks.md`, check 7). It
+waits for a HARDWARIO Manager with the new profile (`apps/manager!515`): the maintainer asks Matěj Přikryl
+for a build (2026-12-30). Joining a network was tried against a made-up NetworkManager only.
+
+- [x] The documents: `docs/ble.md` ("On the FIBER"), `docs/front-panel.md` (the menu and the pages),
+      `docs/provisioning.md` ("The agent") (2026-12-30)
+- [x] `agent/src/agent/phone/pieces.rs`: messages cut and joined (2026-12-30)
+- [x] `agent/src/agent/phone/window.rs`: the window, its times and one phone at a time (D35), without I/O (2026-12-30)
+- [x] `agent/src/agent/phone/wifi.rs`: NetworkManager with `zbus`: the scan (one entry per SSID, hidden
+      ones left out), connect with its three errors, the state
+- [x] `agent/src/agent/phone/bluez.rs`: the GATT service, the advertisement (`ServiceUUIDs` and
+      `LocalName`, nothing else, so that BlueZ puts the name in the scan response) and the pairing agent
+- [x] The bond of the last phone kept, one at most (D34), and never a bond that is not a phone's of ours
+- [x] The five requests and their answers, with codes (D36): `wrong_password`, `no_such_network`,
+      `no_address` and `failed` added to the agent's
+- [x] The LCD: the pages, *Set up from the phone* and *Forget the phone*
+- [x] The `agent` role: Bluetooth unblocked, `bluetoothd` with `/etc/fiber/bluetooth.conf` by a drop-in, the
+      polkit rule; the last two on the footprint list
+- [x] Tests with BlueZ and NetworkManager made up on a socket pair; `just check`, `just check-converge`
+      (2026-12-30, both passed)
+- [x] On the bench without a phone: BlueZ takes the service and the advertisement, the scan lists the
+      networks, the menu and the pages
+- [ ] On the bench with a phone and the maintainer: pairing, a wrong passkey, a wrong password, Wi-Fi
+      (`docs/bench-checks.md`, check 7)
+- [ ] FIBER Setup shows its choice "set Wi-Fi later from your phone" again (T12): there it is one constant,
+      `PHONE_SETUP` in `src/lib/wizard.svelte.ts`, for its first release with a platform that has this
+
+- Needs: T21, T28 (both done).
+- Done when: a phone with the updated HARDWARIO Manager puts a FIBER on Wi-Fi, and a wrong passkey is
+  refused.
+
 ### T75. A `code` beside every `error` (D36) (M2)
 
 State (2026-12-30): started at the maintainer's word, before T29, which needs the codes. Every place that
@@ -1527,36 +1583,7 @@ is about; the first may cost range. ST's errata for the chip (ES0500 Rev 6), the
 Done when: a phone with the updated HARDWARIO Manager puts a FIBER on Wi-Fi, and a wrong passkey
 is refused.
 
-#### T29. Wi-Fi from the phone
-
-- [ ] The GATT service, the advertisement and the pairing agent through BlueZ, with `zbus`. The
-      advertisement: `ServiceUUIDs` and `LocalName`, nothing else, so that BlueZ puts the name in
-      the scan response (T28's review; read in BlueZ 5.82's `src/advertising.c`)
-- [ ] Wi-Fi through NetworkManager: scan, connect, the state; a polkit rule that lets the user
-      `fiber` do that. The scan gives one entry per SSID (the strongest access point's `signal`,
-      the strongest `security`), hidden networks left out
-- [ ] The `agent` role: Bluetooth unblocked, and `bluetoothd` started the way the service needs.
-      BlueZ's GATT client off for a phone that connects (`[GATT] Client = false`, T28's review:
-      an iPhone is asked for the passkey at once otherwise). Not in the package's
-      `/etc/bluetooth/main.conf` (a conffile; every line of it a comment in `5.82-1.1+rpt2`): a
-      file of ours, `/etc/fiber/bluetooth.conf`, passed by a drop-in
-      `bluetooth.service.d/fiber.conf` (`ExecStart=` emptied, then
-      `/usr/libexec/bluetooth/bluetoothd -f /etc/fiber/bluetooth.conf`); `bluetoothd` reads only
-      the file `-f` names. First check that nothing else sets its `ExecStart` on the image
-      (`systemctl cat bluetooth`; no Raspberry Pi package of 2026-12-16 does). Both on the
-      footprint list. Consider `ControllerMode = le` in the same file: with classic Bluetooth on,
-      the FIBER takes connections (page scan) also while it does not advertise
-- [ ] Bonds, the window and the error codes as D34, D35 and D36 answered (2026-12-16, choice 1
-      each; written in `docs/ble.md`): the bond of the last phone kept, one at most; 5 minutes
-      without a request once paired, 30 at most from the press; a `code` beside every `error`
-      (the agent's side of it is T75)
-- [ ] The LCD: the passkey page, the time left, and "Set up from the phone" and "Forget the
-      phone" in the menu (`docs/front-panel.md`)
-- [ ] FIBER Setup shows its choice "set Wi-Fi later from your phone" again (T12)
-- [ ] Tests with D-Bus made up; on the bench with a phone
-
-- Needs: T21, T28.
-- Done when: the two lines under "M6" hold.
+Its tasks: T28 is done, T29 is in progress.
 
 ### M7. Documentation and polish
 

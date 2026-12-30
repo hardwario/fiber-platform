@@ -76,6 +76,15 @@ pub fn agent(paths: &Paths) -> Result<ExitCode> {
             zone: super::zone::Zone::new(paths.under("/etc/localtime")),
         });
         agent.radio = radio(paths);
+        agent.phone = Some(super::phone::spawn(
+            super::phone::SystemBus,
+            super::phone::About {
+                identity: identity(paths),
+                status: paths.platform_status(),
+                results: paths.platform_results(),
+                kept: paths.phone(),
+            },
+        ));
         // Held while the agent runs, so that a command run by hand keeps off the port.
         let _north_lock = match fiber_flasher::PortLock::take(&paths.lock_dir(), board::NORTH_BRIDGE_UART) {
             Ok(lock) => Some(lock),

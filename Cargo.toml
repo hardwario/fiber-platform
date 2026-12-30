@@ -46,6 +46,11 @@ serde-saphyr = { version = "3.1", default-features = false, features = ["deseria
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "io-util", "signal"] }
 rumqttc = { version = "0.25", default-features = false }
 tokio-serial = { version = "5.5", default-features = false }
+# D-Bus, for the phone (T29, docs/ble.md): BlueZ and NetworkManager are talked to over the system
+# bus. Pure Rust, on the agent's own tokio.
+zbus = { version = "5.19.2", default-features = false, features = ["tokio"] }
+# Only to wait for the next signal of a zbus stream.
+futures-util = { version = "0.3", default-features = false }
 # /etc/fiber/agent.toml (only the reading half).
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse"] }
 

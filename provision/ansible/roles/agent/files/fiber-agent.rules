@@ -1,0 +1,16 @@
+// Lets the FIBER agent put the FIBER on Wi-Fi when a phone asks for it (docs/ble.md): scan, switch Wi-Fi
+// on, connect, and add or remove a connection. The agent's user has no login, and nobody else gets a right
+// from this.
+// Written by the FIBER platform (the agent role).
+polkit.addRule(function (action, subject) {
+    var wifi = [
+        "org.freedesktop.NetworkManager.enable-disable-wifi",
+        "org.freedesktop.NetworkManager.network-control",
+        "org.freedesktop.NetworkManager.settings.modify.system",
+        "org.freedesktop.NetworkManager.wifi.scan",
+    ];
+    if (subject.user == "fiber-agent" && wifi.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
