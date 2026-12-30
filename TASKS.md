@@ -1167,11 +1167,11 @@ second try). Written: the documents, the program (`agent/src/platform/ansible.rs
 Ansible's output as it comes; the display's page *Applying*, `status`, `apply`), the role. `just check`, an
 image from the bench build and its first start passed. On the FIBER with bench builds from this Mac
 (`target/t84/releases/`; the FIBER's internet held back with `slow.sh` in `target/t81/session/`, off again): the
-steps below. It runs `1.3.1-bench.2` now, tidied; 6 of 6 clicks came from each node after it. Two mistakes the
+steps below. It runs the published 1.3.1 now, tidied; 6 of 6 clicks came from each node after it. Two mistakes the
 tests found, put right: a command killed at its limit ends with -9 for Ansible, not 137; and the daemon's
 archive, there already, was called a download because its check took over 2 s. The converge test with
 the new cases passed. The maintainer the same day: commit and
-push, and the release is 1.3.1 (T85); it does not wait for a look at the display. Nobody has looked at the page
+push, and the release is 1.3.1 (T85, published that day); it does not wait for a look at the display. Nobody has looked at the page
 on the FIBER's display yet, only at its picture in the tests: that is all that is left here.
 
 Found in T81's session on 2026-12-29. 1.3.0 is the first release that moves Node-RED on a FIBER in use, so
@@ -1224,24 +1224,6 @@ the first where this can happen after the first start.
 - Done when: an update cut at any moment is put right by the next apply, and a person at the FIBER sees
   that it waits for a download.
 
-
-### T85. Release 1.3.1: updates on a slow connection (M1)
-
-State (2026-12-30): started at the maintainer's word. New since `v1.3.0`: T84's second part. The base is the
-newest Raspberry Pi OS Lite (2026-12-24, looked up the same day), so it does not move. T84's second part is
-pushed (`10c8c9e`), its CI green. `just check` passed on the version change. Next: the version commit's
-CI and the dry run, then the tag.
-
-- [x] The version number: 1.3.1 (the maintainer, 2026-12-30)
-- [x] T84's second part committed and pushed; CI green on it (`10c8c9e`, 52762285333)
-- [ ] The version commit: 1.3.1 in `agent/Cargo.toml` and the lock file, the docs' examples; CI green on it
-- [ ] The dry run of the release workflow on it, green
-- [ ] The tag `v1.3.1`; the release published, its files and attestations checked
-- [ ] The bench FIBER, which runs `1.3.1-bench.2`, updated to the published release from GitHub
-- [ ] For FIBER Setup: the version, `SHA256SUMS`, the image's packed and unpacked size, the sha256 of the
-      unpacked image, whether `provision/components.yaml` changed, any new system accounts
-
-- Done when: the release is published and checked, and the maintainer has what FIBER Setup needs.
 
 ### T32. A ready-made image (M7)
 
@@ -1630,6 +1612,30 @@ clusters, signed commands); Yocto images; firmware updates over the air for radi
 revision 1.3 (D9); TLS or a broker inside the agent (D19); a full-screen terminal interface.
 
 ## Tasks done
+
+### T85. Release 1.3.1: updates on a slow connection (M1)
+
+Done 2026-12-30: release 1.3.1 published (`7a52cd7`, tag `v1.3.1`, run 52770468809; immutable, latest), on the
+same base as 1.3.0 (Raspberry Pi OS Lite of 2026-12-24, the newest that day). New since `v1.3.0`: T84's second
+part. It went out without a look at the new page on the display, at the maintainer's word (T84). FIBER Setup still
+names 1.2.1; what it needs is below.
+
+- [x] The version number: 1.3.1 (the maintainer, 2026-12-30)
+- [x] T84's second part committed and pushed; CI green on it (`10c8c9e`, 52762285333)
+- [x] The version commit; CI green on it (`7a52cd7`, 52766113933)
+- [x] The dry run of the release workflow on it, green (52766114432)
+- [x] The tag `v1.3.1`; published 2026-12-30 14:44 UTC, the files match `SHA256SUMS`, GitHub's digests and their
+      attestations (`target/t84/verify.sh`)
+- [x] The bench FIBER updated from `1.3.1-bench.2` to it from GitHub in 3 min 16 s: every component `ok`,
+      Node-RED not touched, flows, settings and secrets as on 1.3.0. Node A 6 of 6 clicks; node B none of 12 in
+      the first 3 minutes after it, then 9 of 9, at -101 dBm. The radio's code and both firmware images are those
+      of 1.3.0, and the FIBER refused no frame, so most likely the weak signal (jack JP16, T77); not proven
+- [x] For FIBER Setup: archive `def205a581d6c6ad1233db6a6a70634494933453daa8d8f09abe746629e81a94`,
+      `install.sh` `e23a915fccf3831c6d4e91a2ce87a2dad00de1935d9f8eeffdd434ffde4991e1`, image
+      `269ea38e6009f48688515208b276e9ed4db24ec15c2526dd14af0fef7a6b9001` (661,456,312 bytes; unpacked
+      3,611,295,744 bytes, sha256 `1766a1f328dc33ec46c48413826153b88c3d7912d9da8719cc24ac3b87bf08f1`);
+      `provision/components.yaml` as in 1.3.0, so against 1.2.1 only Node-RED's size moved (499 MB installed, 490
+      before); no new account or group
 
 ### T1. Foundations (M0)
 
