@@ -12,6 +12,7 @@ use fiber_flasher::Lines;
 use fiber_flasher::{Chip, Flasher, Identity, Port, PortLock};
 use tokio_serial::{ClearBuffer, Parity, SerialPort};
 
+use crate::agent::requests::{Code, Failure};
 use crate::board;
 use crate::paths::Paths;
 
@@ -339,26 +340,25 @@ impl fiber_flasher::Lines for NoLines {
 
 /// Writes `image` to the south bridge through its bootloader. Blocking: run it off the agent's
 /// loop.
-pub fn flash_south(image: &[u8]) -> Result<(), String> {
-    let target = target("south").ok_or("no south bridge")?;
-    let mut flasher = open(&target)?;
-    flasher
-        .flash(image, &mut |progress| {
-            eprintln!("flashing the south bridge: {progress:?}")
-        })
-        .map_err(|e| e.to_string())
+pub fn flash_south(image: &[u8]) -> Result<(), Failure> {
+    flash("south", image)
 }
 
 /// Writes `image` to the north bridge through its bootloader (the north link has closed the
 /// port). Blocking: the north link runs it off the agent's loop.
-pub fn flash_north(image: &'static [u8]) -> Result<(), String> {
-    let target = target("north").ok_or("no north bridge")?;
-    let mut flasher = open(&target)?;
-    flasher
-        .flash(image, &mut |progress| {
-            eprintln!("flashing the north bridge: {progress:?}")
-        })
-        .map_err(|e| e.to_string())
+pub fn flash_north(image: &'static [u8]) -> Result<(), Failure> {
+    flash("north", image)
+}
+
+/// Writes `image` to the chip `name`.
+fn flash(name: &str, image: &[u8]) -> Result<(), Failure> {
+    let failed = |e: String| Failure::new(Code::FlashFailed, e);
+    let target = target(name).ok_or_else(|| failed(format!("no {name} bridge")))?;
+    let mut flasher = open(&target).map_err(failed)?;
+    flasher.flash(image, &mut |progress| {
+        eprintln!("flashing the {name} bridge: {progress:?}")
+    })?;
+    Ok(())
 }
 
 /// Starts the chip's bootloader, asks it what it is, and starts the firmware again, also when

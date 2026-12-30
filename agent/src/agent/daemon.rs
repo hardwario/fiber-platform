@@ -9,6 +9,7 @@ use tokio_serial::SerialPortBuilderExt;
 use super::config::Config;
 use super::mqtt::Mqtt;
 use super::notify::Notify;
+use super::requests::{Code, Failure};
 use super::run::{Agent, Stop, run, run_without_link};
 use super::state::{Settings, State};
 use super::thermometers::{Kernel, read_forever};
@@ -261,7 +262,9 @@ async fn flash<B: super::run::Bus>(agent: &mut Agent<B>, request: Option<String>
     let result = loop {
         tokio::select! {
             done = &mut flashing => {
-                break done.unwrap_or_else(|e| Err(format!("the flasher stopped: {e}")));
+                break done.unwrap_or_else(|e| {
+                    Err(Failure::new(Code::FlashFailed, format!("the flasher stopped: {e}")))
+                });
             }
             _ = tokio::time::sleep(BEAT) => agent.notify.send("WATCHDOG=1"),
         }

@@ -23,7 +23,7 @@ use super::firmware::{self, Seen, Tries};
 use super::link::{Event, Reader, Writer};
 use super::notify::Notify;
 use super::power::Source;
-use super::requests::{self, Answer, Handled, RecentIds};
+use super::requests::{self, Answer, Code, Failure, Handled, RecentIds};
 use super::screen::{self, Ask, Facts, Screen};
 use super::state::{FirmwareState, State};
 use super::thermometers::Round;
@@ -261,7 +261,7 @@ impl<B: Bus> Agent<B> {
 
     /// The end of a flash: the try is kept, the request answered, the state said. The link
     /// starts again afterwards, and the chip's `Hello` comes with it.
-    pub async fn end_flash(&mut self, result: Result<(), String>, request: Option<String>) {
+    pub async fn end_flash(&mut self, result: Result<(), Failure>, request: Option<String>) {
         let carried = self.state.south.carried.unwrap_or(0);
         self.tries.record("south", carried, now());
         if let Some(path) = &self.tries_path
@@ -696,7 +696,7 @@ impl<B: Bus> Agent<B> {
         }
         if request.op.starts_with("radio.") {
             let answer = match &mut self.radio {
-                None => Answer::error(&request.id, "the radio is not there"),
+                None => Answer::error(&request.id, Code::NoRadio),
                 Some(radio) => match radio.service.request(&request.op, &request.params, now()) {
                     Ok((data, effects)) => {
                         self.apply_radio(effects).await;
@@ -720,7 +720,7 @@ impl<B: Bus> Agent<B> {
                         self.sounding_until = Some(Instant::now() + pattern.length());
                         Answer::ok(&id, None)
                     }
-                    _ => Answer::error(&id, "the buzzer is not there"),
+                    _ => Answer::error(&id, Code::NoBuzzer),
                 };
                 self.answer(answer).await;
             }
@@ -729,14 +729,13 @@ impl<B: Bus> Agent<B> {
                 chip: requests::Chip::North,
             } => {
                 let ts = now();
-                let answer = match &mut self.radio {
-                    None => Some("the radio is not there"),
+                let refused = match &mut self.radio {
+                    None => Some(Code::NoRadio),
+                    Some(radio) if radio.chip.flashing => Some(Code::Flashing),
                     Some(radio) => match (radio.chip.carried, super::images::north()) {
                         (Some(carried), Some(image)) => {
-                            if radio.chip.flashing {
-                                Some("the north bridge is being written already")
-                            } else if !self.tries.allowed("north", carried, ts) {
-                                Some("flashed three times in the last hour; try again later")
+                            if !self.tries.allowed("north", carried, ts) {
+                                Some(Code::FlashLimit)
                             } else {
                                 radio.chip.flashing = true;
                                 radio.chip.request = Some(id.clone());
@@ -744,24 +743,19 @@ impl<B: Bus> Agent<B> {
                                 None
                             }
                         }
-                        _ => Some("this fiber program carries no firmware image"),
+                        _ => Some(Code::NoImage),
                     },
                 };
-                if let Some(error) = answer {
-                    self.answer(Answer::error(&id, error)).await;
+                if let Some(code) = refused {
+                    self.answer(Answer::error(&id, code)).await;
                 }
             }
             Handled::Flash { id, .. } => match self.state.south.carried {
                 None => {
-                    self.answer(Answer::error(&id, "this fiber program carries no firmware image"))
-                        .await
+                    self.answer(Answer::error(&id, Code::NoImage)).await;
                 }
                 Some(carried) if !self.tries.allowed("south", carried, now()) => {
-                    self.answer(Answer::error(
-                        &id,
-                        "flashed three times in the last hour; try again later",
-                    ))
-                    .await
+                    self.answer(Answer::error(&id, Code::FlashLimit)).await;
                 }
                 Some(_) => self.flash = Some(Some(id)),
             },
@@ -864,7 +858,7 @@ impl<B: Bus> Agent<B> {
     }
 
     /// The end of writing the north bridge: the try kept, the request answered, the state said.
-    async fn end_north_flash(&mut self, result: Result<(), String>) {
+    async fn end_north_flash(&mut self, result: Result<(), Failure>) {
         let ts = now();
         let Some(radio) = &mut self.radio else {
             return;
@@ -1584,10 +1578,9 @@ mod tests {
         bus.send(BusEvent::Request(br#"{"id":"b0","op":"buzzer.beep"}"#.to_vec()))
             .unwrap();
         run_without_link(&mut agent, Duration::from_secs(1)).await;
-        assert_eq!(
-            last(&published, "fiber/rsp/b0").unwrap()["error"],
-            "the buzzer is not there"
-        );
+        let answer = last(&published, "fiber/rsp/b0").unwrap();
+        assert_eq!(answer["code"], "no_buzzer");
+        assert_eq!(answer["error"], "the buzzer is not there");
 
         let (gestures, rx) = mpsc::channel(4);
         agent.gestures = Some(rx);
@@ -1791,12 +1784,12 @@ mod tests {
             "running"
         );
         // Two more failed tries, and the chip counts as failed.
-        agent.end_flash(Err("no answer".into()), None).await;
+        agent.end_flash(Err(Code::BootloaderSilent.into()), None).await;
         assert_eq!(
             last(&published, "fiber/firmware/south").unwrap()["state"],
             "silent"
         );
-        agent.end_flash(Err("no answer".into()), None).await;
+        agent.end_flash(Err(Code::BootloaderSilent.into()), None).await;
         assert_eq!(
             last(&published, "fiber/firmware/south").unwrap()["state"],
             "failed"
@@ -1831,6 +1824,84 @@ mod tests {
         assert_eq!(answer["data"]["crc"], format!("0x{CRC:08x}"));
     }
 
+    /// The code of the answer to a request.
+    async fn code(agent: &mut Agent<FakeBus>, published: &Published, op: &str, params: Value) -> Value {
+        let request = serde_json::json!({"id": "c1", "op": op, "params": params});
+        agent.ids = RecentIds::default();
+        agent.request(request.to_string().as_bytes()).await;
+        let answer = last(published, "fiber/rsp/c1").unwrap();
+        assert_eq!(answer["ok"], false, "{answer}");
+        answer["code"].clone()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_flash_that_is_not_done_says_why_with_a_code() {
+        use serde_json::json;
+        let published = Rc::new(RefCell::new(Vec::new()));
+        let (mut agent, _bus) = agent_with(Some(CRC), &published);
+        let north = json!({"chip": "north"});
+
+        // Without the radio.
+        assert_eq!(
+            code(&mut agent, &published, "firmware.flash", north.clone()).await,
+            "no_radio"
+        );
+        assert_eq!(
+            code(&mut agent, &published, "radio.pairing_open", Value::Null).await,
+            "no_radio"
+        );
+
+        // With it: the north bridge being written already, and a program without its image.
+        let (to, _outgoing) = mpsc::unbounded_channel();
+        let (flash, _flashes) = mpsc::unbounded_channel();
+        let (_events, from) = mpsc::channel(1);
+        let dir = crate::testdir::TestDir::new("agent-codes");
+        agent.radio = Some(RadioSide {
+            service: crate::agent::radio::service::Radio::new(
+                crate::agent::radio::store::Store::new(0x2a7f_03c1),
+                "cb3b25c".into(),
+            ),
+            north: crate::agent::north::North { to, from, flash },
+            store_path: dir.path().join("nodes.json"),
+            chip: NorthChip::new(None),
+        });
+        assert_eq!(
+            code(&mut agent, &published, "firmware.flash", north.clone()).await,
+            "no_image"
+        );
+        assert_eq!(
+            code(&mut agent, &published, "radio.pairing_open", Value::Null).await,
+            "north_bridge_silent"
+        );
+        if let Some(radio) = &mut agent.radio {
+            radio.chip.flashing = true;
+            radio.chip.request = Some("n1".into());
+        }
+        assert_eq!(
+            code(&mut agent, &published, "firmware.flash", north).await,
+            "flashing"
+        );
+        // The end of that one: the flasher's own reason.
+        agent.end_north_flash(Err(Code::WrongChip.into())).await;
+        assert_eq!(last(&published, "fiber/rsp/n1").unwrap()["code"], "wrong_chip");
+
+        // The south bridge: the flasher's reason, and after three tries no more in this hour.
+        for _ in 0..3 {
+            let failure = fiber_flasher::Error::NoAnswer { attempts: 3 }.into();
+            agent.end_flash(Err(failure), Some("s1".into())).await;
+        }
+        let answer = last(&published, "fiber/rsp/s1").unwrap();
+        assert_eq!(answer["code"], "bootloader_silent");
+        assert_eq!(
+            answer["error"],
+            "the bootloader does not answer (3 attempts with BOOT0 high and a reset)"
+        );
+        assert_eq!(
+            code(&mut agent, &published, "firmware.flash", json!({"chip": "south"})).await,
+            "flash_limit"
+        );
+    }
+
     #[tokio::test(start_paused = true)]
     async fn without_a_carried_image_nothing_is_flashed() {
         let (agent_side, bridge_side) = tokio::io::duplex(1024);
@@ -1849,6 +1920,7 @@ mod tests {
         let script = async {
             tokio::time::sleep(Duration::from_secs(15)).await;
             let answer = last(&published, "fiber/rsp/f2").unwrap();
+            assert_eq!(answer["code"], "no_image");
             assert_eq!(answer["error"], "this fiber program carries no firmware image");
             assert_eq!(
                 last(&published, "fiber/firmware/south").unwrap()["state"],

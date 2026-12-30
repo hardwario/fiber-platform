@@ -21,7 +21,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3, T74, T80, T82 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
 | M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83, T84, T85 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
-| M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
+| M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75, T86 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
 | M5 | The north bridge | T22 to T27, T47, T53, T68, T76, T77, T78 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
@@ -34,6 +34,48 @@ bridge firmware fit) and T22 (does the radio hear a TOWER node), which can start
 is done, long before the rest of M5.
 
 ## Tasks in progress
+
+### T75. A `code` beside every `error` (D36) (M2)
+
+State (2026-12-30): started at the maintainer's word, before T29, which needs the codes. Every place that
+answers with an error is read, and the table in `docs/mqtt-api.md` is corrected where it and the code
+differed: `south_bridge_silent` taken out (nothing answers it: the south bridge's ops answer `ok` while it
+is silent, D40), `flashing` added (the north bridge being written already), `failed` marked as not answered
+yet. The code (`Code` and `Failure` in `agent/src/agent/requests.rs`), its tests and `just check` are done,
+and `fiber-19cb4010` answered with the codes; it runs the published 1.3.1 again. Committed at the
+maintainer's word. Only the docs site is left, at the next release.
+
+D36 (2026-12-16): every error the agent answers carries a stable `code` beside its `error`, on
+MQTT and Bluetooth alike, so that a client matches the code and not the words. The codes are
+written first, in `docs/mqtt-api.md` ("Requests") and `docs/ble.md`.
+
+- [x] The codes in `docs/mqtt-api.md`, one for each error the agent answers today (read in
+      `agent/src/agent/`, `crates/flasher`), and Bluetooth's own in `docs/ble.md` (2026-12-16,
+      `493c2d5`)
+- [x] `Answer` carries a code: an enum of the table's codes; the requests, the flasher's errors and
+      the radio service's answer with theirs. `failed` is in the table alone: every failure has a code of
+      its own so far (2026-12-30)
+- [x] `fiber` itself: what it prints stays the `error`; nothing in it, in `examples/` or in `hil/`
+      matches the words. The converge test looks for two printed lines, which did not change (2026-12-30)
+- [x] Tests: each code from the place that answers it; the document's table and its example read by
+      the tests and compared with the enum and the answer. The order of the keys is not held: JSON gives
+      it no meaning, and every payload has its keys sorted (2026-12-30)
+- [x] `just check` (2026-12-30)
+- [x] Once on a FIBER through `mosquitto_pub`: `fiber-19cb4010`, 2026-12-30, the program run as the agent
+      through a drop-in in `/run`. Nine requests that must fail answered `unknown_op`,
+      `invalid_argument`, `no_such_node` and `pairing_open`, each with its words, and two that must not
+      answered `ok`. The other codes are held by the tests alone: they need a FIBER with a part missing or
+      a flash that fails. The first program had the bridges' images cut short by a mistake of the bench
+      script: the agent wrote a broken image to the north bridge, and refused the empty one for the south
+      bridge before erasing anything. The published agent wrote the north bridge's own image back about
+      a minute later. The two nodes could not be tried after that: work in the `tower` repository had
+      written another app to one of them before the check, and both are paired with another gateway
+      since (`0x4ebb5a77`). The north bridge hears them: 79 frames not for it in 84 minutes
+- [ ] The docs site's MQTT page says it, at the next release
+
+- Needs: D36 (2026-12-16).
+- Done when: every error answer of the agent carries a code from the table, held by the tests,
+  and once on a FIBER through `mosquitto_pub`.
 
 ### T70. MQTT over TLS as a setting: `mqtt.tls` (M1)
 
@@ -498,65 +540,6 @@ cannot be used: the driver puts it on one master only, the master of the first D
 - Needs: T7, T17.
 - Done when: a DS18B20 shows up on `fiber/thermometers/...` and in the starter flow; plugging a
   probe in and out, and a shorted port, behave.
-
-### T28. The Bluetooth profile, written first (M6)
-
-State (2026-12-16, night): **the app's review is in,** as GitHub issue 4 (2026-12-09, from the
-HARDWARIO Manager side; not seen here until now). It accepts the profile provided three findings
-go in: BlueZ's own GATT client off (an iPhone is asked for the passkey as soon as it connects),
-the name in the scan response (the UUID and the name do not fit in 31 bytes), and bonds (an
-iPhone cannot forget one the FIBER dropped). Three proposals besides: the window counted from the
-last request, error codes beside the sentences, one entry per network in `wifi.scan`. Taken up in
-the night without the maintainer ("feel free to work on the product while I am afk"): each claim
-checked against BlueZ 5.82, the version Raspberry Pi OS trixie has (`5.82-1.1+rpt2` from
-Raspberry Pi's archive, 2026-12-16); findings 1 and 2 go in as they are; finding 3 and the three
-proposals are choices for the maintainer. No answer on the issue yet: that is the maintainer's.
-Done in the night: the checks, findings 1 and 2 and proposal C in `docs/ble.md` and T29, D34 to
-D36 written. The maintainer answered D34 to D36 on 2026-12-16, each with choice 1 (the bond of
-the last phone kept; 5 minutes without a request, 30 minutes at most; a `code` beside `error` on
-MQTT and Bluetooth). Written the same day: `docs/ble.md` after them, the codes in
-`docs/mqtt-api.md` (the agent's side is T75), *Forget the phone* in `docs/front-panel.md`. Next:
-none on our side: committed as `493c2d5`, CI green (run 49749562282), and the answer is on issue 4 (posted
-2026-12-16, read by the maintainer first). Next: the app's side says on the issue whether it agrees.
-State (2026-11-22): the draft of `docs/ble.md` is written. The maintainer had a merge request
-made to HARDWARIO Manager that speaks it (T52, `apps/manager!515`); its review is the app's
-answer. The FIBER's side (T29) is not built before they agree. Settled for the draft: the requests and answers are the same JSON as on MQTT; a message
-goes in pieces of one header byte each (first, last, a number modulo 64), at most 4 KB; `info`
-can be read without pairing, so the app can list FIBERs; bonds are not kept.
-
-A new, small profile (D3), agreed with the people who make the app before any code.
-
-- [x] `docs/ble.md`: one service with three characteristics, `info` (read), `rpc_rx` (write)
-      and `rpc_tx` (notify). They carry the agent's requests, and only these: `device.info`,
-      `setup.state`, `wifi.scan`, `wifi.connect`, `net.status`
-- [x] Who may talk: pairing with a passkey that the FIBER shows on its LCD; the two request
-      characteristics only on a link paired that way; advertising and pairing open only after a
-      button on the FIBER was pressed
-- [x] What happens if phones pair unreliably: the same code used in a key exchange of our own,
-      above Bluetooth's (the plan only; designed if the bench needs it)
-- [x] The review (issue 4): each claim checked in BlueZ 5.82's source (the tag `5.82`) and in
-      Raspberry Pi's package (2026-12-16). Finding 1 holds: `gatt_client_init` in `src/device.c`
-      skips the client for a connection the phone opened when `[GATT] Client` is false (also
-      when `ReverseServiceDiscovery` is), as the review says of 5.86. Finding 2 holds: 3 + 18 + 16
-      bytes, and `LocalName` goes into the scan response (`generate_scan_rsp` in
-      `src/advertising.c`) unless a secondary PHY is set. Found on the way: `bluetoothd -f FILE`
-      reads FILE in place of `main.conf`, and Raspberry Pi's `bluetooth.service` starts
-      `/usr/libexec/bluetooth/bluetoothd` with no drop-in from any of its packages
-- [x] Finding 1, BlueZ's GATT client off: into T29's checklist (a file of ours passed with `-f`
-      by a drop-in, the package's `main.conf` left alone) and into `docs/ble.md`
-- [x] Finding 2: `docs/ble.md` says the advertisement carries the UUID, the scan response the
-      name; T29's checklist names the two properties
-- [x] Proposal C (one entry per network in `wifi.scan`, hidden ones left out) taken in
-      `docs/ble.md` and T29, as plainly right; the maintainer may still say no
-- [x] Finding 3 and proposals A and B as decisions D34, D35 and D36, each with the choice
-      recommended; `docs/ble.md` lists them under "Not decided here"
-- [x] `docs/ble.md` and T29 after the answers (2026-12-16): the bond of the last phone, the
-      window from the last request with 30 minutes at most, `code` beside `error` (T75 for MQTT)
-- [x] An answer on issue 4, read by the maintainer and posted (2026-12-16,
-      `issuecomment-7763947790`): every finding and proposal, and what the profile says now
-- [ ] Agreed with the HARDWARIO Manager app
-
-- Done when: the app's side has said yes to the document.
 
 ### T52. The Bluetooth profile in HARDWARIO Manager: a merge request (M6)
 
@@ -1460,27 +1443,27 @@ come from Raspberry Pi's archive.
 Done when: a unit with the earlier south bridge firmware is flashed by the agent on its own; a
 power cut in the middle of flashing recovers; stopping the agent shows the fallback LED pattern.
 
-Its tasks, T13 to T18, are done; T68 and T75 are ahead.
+Its tasks, T13 to T18, are done; T75 is in progress, T68 and T86 are ahead.
 
-#### T75. A `code` beside every `error` (D36) (M2)
+#### T86. An error while the south bridge is silent (D40) (M2)
 
-D36 (2026-12-16): every error the agent answers carries a stable `code` beside its `error`, on
-MQTT and Bluetooth alike, so that a client matches the code and not the words. The codes are
-written first, in `docs/mqtt-api.md` ("Requests") and `docs/ble.md`.
+Today `ports.power`, `leds.set` and `leds.auto` answer `ok` while the south bridge does not answer, and the
+agent sends what was asked when it does again. D40 (2026-12-30): they answer `south_bridge_silent`, and
+nothing of the request is kept.
 
-- [x] The codes in `docs/mqtt-api.md`, one for each error the agent answers today (read in
-      `agent/src/agent/`, `crates/flasher`), and Bluetooth's own in `docs/ble.md` (2026-12-16,
-      `493c2d5`)
-- [ ] `Answer` carries a code: an enum of the table's codes, `failed` for anything else; the
-      requests, the flasher's errors and the radio service's answer with theirs
-- [ ] `fiber` itself: what it prints stays the `error`; check that nothing in it matches words
-- [ ] Tests: each code in the table from the place that answers it; the payload's key order and
-      form as `docs/mqtt-api.md` shows it
-- [ ] The docs site's MQTT page says it, at the next release
+- [ ] `docs/mqtt-api.md` first: the code in the table again, when it is answered, and what a client that sets
+      its ports and LEDs as `status` comes back `online` may count on: the south bridge's first `Hello`
+      comes after that, so the agent answers `ok` in the first seconds after its start
+- [ ] The agent: a request refused once the south bridge has been silent for longer than that; the state
+      as it was before. A cycle that finds it silent when the port should go on again answers the error,
+      and the port is still wanted on
+- [ ] What `ports/{n}` and the LEDs show stays what was asked while the south bridge answered
+- [ ] Tests: refused while silent, taken in the first seconds, taken again after its `Hello`, the cycle; the
+      table's test holds the code
+- [ ] On a FIBER: the south bridge held silent, `ports.power` asked through `mosquitto_pub`
 
-- Needs: D36 (2026-12-16).
-- Done when: every error answer of the agent carries a code from the table, held by the tests,
-  and once on a FIBER through `mosquitto_pub`.
+- Needs: T75's codes, D40 (2026-12-30).
+- Done when: the tests hold it and a FIBER with a silent south bridge answers the error.
 
 #### T68. The next embassy release in both firmwares (M2, M5)
 
@@ -1612,6 +1595,68 @@ clusters, signed commands); Yocto images; firmware updates over the air for radi
 revision 1.3 (D9); TLS or a broker inside the agent (D19); a full-screen terminal interface.
 
 ## Tasks done
+
+### T28. The Bluetooth profile, written first (M6)
+
+Done 2026-12-30: the app's side said yes on issue 4 (2026-12-16, 12:29 UTC: "Agreed, app is ready for this
+version."); it was read here only on 2026-12-30. The FIBER's side is T29.
+
+State (2026-12-16, night): **the app's review is in,** as GitHub issue 4 (2026-12-09, from the
+HARDWARIO Manager side; not seen here until now). It accepts the profile provided three findings
+go in: BlueZ's own GATT client off (an iPhone is asked for the passkey as soon as it connects),
+the name in the scan response (the UUID and the name do not fit in 31 bytes), and bonds (an
+iPhone cannot forget one the FIBER dropped). Three proposals besides: the window counted from the
+last request, error codes beside the sentences, one entry per network in `wifi.scan`. Taken up in
+the night without the maintainer ("feel free to work on the product while I am afk"): each claim
+checked against BlueZ 5.82, the version Raspberry Pi OS trixie has (`5.82-1.1+rpt2` from
+Raspberry Pi's archive, 2026-12-16); findings 1 and 2 go in as they are; finding 3 and the three
+proposals are choices for the maintainer. No answer on the issue yet: that is the maintainer's.
+Done in the night: the checks, findings 1 and 2 and proposal C in `docs/ble.md` and T29, D34 to
+D36 written. The maintainer answered D34 to D36 on 2026-12-16, each with choice 1 (the bond of
+the last phone kept; 5 minutes without a request, 30 minutes at most; a `code` beside `error` on
+MQTT and Bluetooth). Written the same day: `docs/ble.md` after them, the codes in
+`docs/mqtt-api.md` (the agent's side is T75), *Forget the phone* in `docs/front-panel.md`. Next:
+none on our side: committed as `493c2d5`, CI green (run 49749562282), and the answer is on issue 4 (posted
+2026-12-16, read by the maintainer first). Next: the app's side says on the issue whether it agrees.
+State (2026-11-22): the draft of `docs/ble.md` is written. The maintainer had a merge request
+made to HARDWARIO Manager that speaks it (T52, `apps/manager!515`); its review is the app's
+answer. The FIBER's side (T29) is not built before they agree. Settled for the draft: the requests and answers are the same JSON as on MQTT; a message
+goes in pieces of one header byte each (first, last, a number modulo 64), at most 4 KB; `info`
+can be read without pairing, so the app can list FIBERs; bonds are not kept.
+
+A new, small profile (D3), agreed with the people who make the app before any code.
+
+- [x] `docs/ble.md`: one service with three characteristics, `info` (read), `rpc_rx` (write)
+      and `rpc_tx` (notify). They carry the agent's requests, and only these: `device.info`,
+      `setup.state`, `wifi.scan`, `wifi.connect`, `net.status`
+- [x] Who may talk: pairing with a passkey that the FIBER shows on its LCD; the two request
+      characteristics only on a link paired that way; advertising and pairing open only after a
+      button on the FIBER was pressed
+- [x] What happens if phones pair unreliably: the same code used in a key exchange of our own,
+      above Bluetooth's (the plan only; designed if the bench needs it)
+- [x] The review (issue 4): each claim checked in BlueZ 5.82's source (the tag `5.82`) and in
+      Raspberry Pi's package (2026-12-16). Finding 1 holds: `gatt_client_init` in `src/device.c`
+      skips the client for a connection the phone opened when `[GATT] Client` is false (also
+      when `ReverseServiceDiscovery` is), as the review says of 5.86. Finding 2 holds: 3 + 18 + 16
+      bytes, and `LocalName` goes into the scan response (`generate_scan_rsp` in
+      `src/advertising.c`) unless a secondary PHY is set. Found on the way: `bluetoothd -f FILE`
+      reads FILE in place of `main.conf`, and Raspberry Pi's `bluetooth.service` starts
+      `/usr/libexec/bluetooth/bluetoothd` with no drop-in from any of its packages
+- [x] Finding 1, BlueZ's GATT client off: into T29's checklist (a file of ours passed with `-f`
+      by a drop-in, the package's `main.conf` left alone) and into `docs/ble.md`
+- [x] Finding 2: `docs/ble.md` says the advertisement carries the UUID, the scan response the
+      name; T29's checklist names the two properties
+- [x] Proposal C (one entry per network in `wifi.scan`, hidden ones left out) taken in
+      `docs/ble.md` and T29, as plainly right; the maintainer may still say no
+- [x] Finding 3 and proposals A and B as decisions D34, D35 and D36, each with the choice
+      recommended; `docs/ble.md` lists them under "Not decided here"
+- [x] `docs/ble.md` and T29 after the answers (2026-12-16): the bond of the last phone, the
+      window from the last request with 30 minutes at most, `code` beside `error` (T75 for MQTT)
+- [x] An answer on issue 4, read by the maintainer and posted (2026-12-16,
+      `issuecomment-7763947790`): every finding and proposal, and what the profile says now
+- [x] Agreed with the HARDWARIO Manager app (issue 4, 2026-12-16)
+
+- Done when: the app's side has said yes to the document.
 
 ### T85. Release 1.3.1: updates on a slow connection (M1)
 
@@ -4283,6 +4328,23 @@ Then the new image:
 None open.
 
 ## Decisions done
+
+- **D40. What do `ports.power`, `leds.set` and `leds.auto` answer while the south bridge is silent?** (T75,
+  2026-12-30) Today `ok`: the agent keeps what was asked and sends it when the south bridge answers again,
+  and `ports/{n}` shows what was asked, not what the port does. The document's table of 2026-12-16 promised
+  `south_bridge_silent`, which the agent never answered. What counts: a client sets its ports and LEDs again
+  when `status` comes back `online` (`docs/mqtt-api.md`), and that is before the south bridge's first
+  `Hello`, so an agent that refuses must wait a few seconds after its start before it does.
+
+  Choices:
+  1. **As today** (recommended then): `ok`, and `firmware/south` says whether the south bridge answers. Nothing
+     to build, and it is how a node's settings work too (`set/{prop}`). The document says it (done with
+     T75).
+  2. **`south_bridge_silent`** once the south bridge has been silent for some seconds, and nothing kept: a
+     client that turns something off for a reason learns at once that it did not happen.
+
+  **Answered 2026-12-30: choice 2,** an error. A client that turns something off learns at once that it
+  did not happen. The work is T86.
 
 - **D39. Who installs Debian's security updates on a FIBER?** (T81) Today nobody. Read on 2026-12-29 in
   the code, the documents and the images: `apt-daily` and `apt-daily-upgrade` start every day and do

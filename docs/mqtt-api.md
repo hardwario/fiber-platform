@@ -342,19 +342,19 @@ send at once yet.
 {"id":"3f2b8c1e","ok":true,"data":{"ports":[true,true,false,true,true,true,true,true]}}
 ```
 ```json
-{"id":"3f2b8c1e","ok":false,"code":"south_bridge_silent","error":"the south bridge does not answer"}
+{"id":"3f2b8c1e","ok":false,"code":"invalid_argument","error":"invalid argument: port is 1 to 8, or \"all\""}
 ```
 
 **`code`** is what a client matches: it never changes for the same failure (D36). **`error`** is
 for a person, and its words may change. A client that meets a `code` it does not know treats it
-as `failed`, so a new code needs no new schema number. Not built yet (T75): the agent answers
-`error` alone so far.
+as `failed`, so a new code needs no new schema number.
 
 - **Subscribe to `rsp/+` once,** before the first request, and match answers by `id`.
 - **Never retain a request.** A retained one is cleared and not run.
 - **Every request gets one answer,** within 10 s, except `firmware.flash`, which answers when it is
-  done (up to 2 minutes). While a chip is being flashed, the other requests wait for it. A request with a bad `id`, a repeated `id` (the agent remembers the last
-  64) or a payload that is not JSON is dropped without an answer.
+  done (up to 2 minutes). While the south bridge is being flashed, the other requests wait for it. A
+  request with a bad `id`, a repeated `id` (the agent remembers the last 64), no `op`, more than 4096
+  bytes or a payload that is not JSON is dropped without an answer.
 
 **The codes,** with the `error` each comes with now:
 
@@ -362,11 +362,11 @@ as `failed`, so a new code needs no new schema number. Not built yet (T75): the 
 |---|---|---|
 | `unknown_op` | `unknown op` | Any op: there is no such op |
 | `invalid_argument` | `invalid argument: ...` | Any op: a parameter is missing or wrong; the rest says which |
-| `south_bridge_silent` | `the south bridge does not answer` | An op that needs it, while it is `silent` or being flashed |
-| `north_bridge_silent` | `the north bridge does not answer` | The radio's ops |
-| `no_radio` | `the radio is not there` | The radio's ops, on a FIBER without the `radio` component |
+| `north_bridge_silent` | `the north bridge does not answer` | `radio.pairing_open`, also while it is being flashed |
+| `no_radio` | `the radio is not there` | The radio's ops and `firmware.flash` of the north bridge, on a FIBER without the `radio` component |
 | `no_buzzer` | `the buzzer is not there` | `buzzer.beep` |
 | `no_image` | `this fiber program carries no firmware image` | `firmware.flash` |
+| `flashing` | `the north bridge is being written already` | `firmware.flash` |
 | `flash_limit` | `flashed three times in the last hour; try again later` | `firmware.flash` |
 | `bootloader_silent` | `the bootloader does not answer (...)` | `firmware.flash` |
 | `wrong_chip` | `the chip is 0x..., not 0x...; nothing was erased` | `firmware.flash` |
@@ -375,7 +375,11 @@ as `failed`, so a new code needs no new schema number. Not built yet (T75): the 
 | `pairing_open` | `a pairing window is open already`, `a pairing window is open: close it first (...)` | `radio.pairing_open`, `radio.node_add` |
 | `nodes_full` | `16 nodes already` | `radio.pairing_open`, `radio.node_add` |
 | `no_such_node` | `no such node` | `radio.node_remove`, `radio.node_rename` |
-| `failed` | anything else | Any op |
+| `failed` | any other words | None so far: it is for a failure without a code of its own |
+
+**The south bridge has no code:** while it is `silent`, `ports.power` and the two LED requests answer
+`ok`. The agent keeps what was asked and sends it when the south bridge answers again. `firmware/south`
+says whether it does.
 
 ### `ports.power`
 
@@ -427,8 +431,8 @@ Writes the image the agent carries to a chip, also when the chip runs it already
 | `chip` | `"south"` or `"north"` |
 
 `data`: `{"crc":"0x6f1c2a90"}`, the CRC-32 of the image now on the chip. While it runs,
-`firmware/{chip}` says `flashing`. Errors of its own: `no_image`, `flash_limit`,
-`bootloader_silent`, `wrong_chip`, `readout_protected`, `flash_failed`.
+`firmware/{chip}` says `flashing`. Errors of its own: `no_image`, `flashing`, `flash_limit`,
+`bootloader_silent`, `wrong_chip`, `readout_protected`, `flash_failed`; for `"north"` also `no_radio`.
 
 ### `buzzer.beep`
 

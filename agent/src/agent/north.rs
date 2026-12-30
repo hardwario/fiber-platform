@@ -17,6 +17,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use super::requests::{Code, Failure};
+
 /// How long a message's answer may take before it is sent again.
 pub const ANSWER_WAIT: Duration = Duration::from_secs(1);
 /// A message is sent this many times in all: 6 s, longer than the north bridge's longest turn (a
@@ -43,7 +45,7 @@ pub enum Event {
     /// Its firmware is being written: the port is closed meanwhile.
     Flashing,
     /// How the writing ended. The port opens again, and a `Hello` follows when it starts.
-    Flashed(Result<(), String>),
+    Flashed(Result<(), Failure>),
 }
 
 /// The agent's end of the link.
@@ -55,7 +57,7 @@ pub struct North {
 }
 
 /// Writes an image to the north bridge, through its bootloader; blocks until done.
-pub type Flasher = fn(&'static [u8]) -> Result<(), String>;
+pub type Flasher = fn(&'static [u8]) -> Result<(), Failure>;
 
 /// The link on the serial port `port`, opened again whenever it breaks; `flasher` writes the
 /// firmware when the agent asks.
@@ -120,7 +122,12 @@ pub async fn run<S, O>(
             }
             let result = tokio::task::spawn_blocking(move || flasher(image))
                 .await
-                .unwrap_or_else(|e| Err(format!("the flasher stopped: {e}")));
+                .unwrap_or_else(|e| {
+                    Err(Failure::new(
+                        Code::FlashFailed,
+                        format!("the flasher stopped: {e}"),
+                    ))
+                });
             if events.send(Event::Flashed(result)).await.is_err() {
                 return;
             }
@@ -586,7 +593,7 @@ mod tests {
     /// The images the fake flasher was given.
     static FLASHED: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
-    fn fake_flasher(image: &'static [u8]) -> Result<(), String> {
+    fn fake_flasher(image: &'static [u8]) -> Result<(), Failure> {
         FLASHED.lock().unwrap().push(image.len());
         Ok(())
     }

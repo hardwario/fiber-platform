@@ -11,6 +11,7 @@ use tower_protocol::radio::{
     MAX_RADIO_PAYLOAD, NodeCmd, NodeMsg, RADIO_TAG, decode_node_msg, encode_node_cmd,
 };
 
+use super::super::requests::{Code, Failure};
 use super::store::{Store, StoredNode, address, parse_address, parse_key};
 use super::values;
 
@@ -468,12 +469,12 @@ impl Radio {
         op: &str,
         params: &Value,
         now: u64,
-    ) -> Result<(Option<Value>, Vec<Effect>), String> {
+    ) -> Result<(Option<Value>, Vec<Effect>), Failure> {
         let text = |key: &str| params.get(key).and_then(Value::as_str);
         let node_arg = || {
             text("addr")
                 .and_then(parse_address)
-                .ok_or_else(|| "invalid argument: addr is \"0x%08x\"".to_owned())
+                .ok_or_else(|| Failure::invalid("addr is \"0x%08x\""))
         };
         let mut out = Vec::new();
         match op {
@@ -481,13 +482,13 @@ impl Radio {
                 if let Some(channel) = params.get("channel").filter(|v| !v.is_null()) {
                     match channel.as_u64() {
                         Some(c @ 0..=2) => self.store.channel = c as u8,
-                        _ => return Err("invalid argument: channel is 0 to 2".into()),
+                        _ => return Err(Failure::invalid("channel is 0 to 2")),
                     }
                 }
                 if let Some(keyed) = params.get("keyed_join").filter(|v| !v.is_null()) {
                     self.store.keyed_join = keyed
                         .as_bool()
-                        .ok_or("invalid argument: keyed_join is true or false")?;
+                        .ok_or_else(|| Failure::invalid("keyed_join is true or false"))?;
                 }
                 out.push(Effect::Save);
                 if self.north_up {
@@ -498,18 +499,21 @@ impl Radio {
             "radio.node_add" => {
                 let addr = node_arg()?;
                 if addr == 0 || addr == u32::MAX || addr == self.store.gateway {
-                    return Err("invalid argument: addr is reserved or the gateway's".into());
+                    return Err(Failure::invalid("addr is reserved or the gateway's"));
                 }
                 let key = text("key")
                     .and_then(parse_key)
-                    .ok_or("invalid argument: key is 32 hex digits")?;
+                    .ok_or_else(|| Failure::invalid("key is 32 hex digits"))?;
                 let name = text("name").unwrap_or("").to_owned();
                 if name.len() > NAME_MAX {
-                    return Err(format!("invalid argument: name is at most {NAME_MAX} bytes"));
+                    return Err(Failure::invalid(format_args!("name is at most {NAME_MAX} bytes")));
                 }
                 // A node that paired meanwhile could find the north bridge's places taken.
                 if self.pairing_until.is_some() {
-                    return Err("a pairing window is open: close it first (radio.pairing_cancel)".into());
+                    return Err(Failure::new(
+                        Code::PairingOpen,
+                        "a pairing window is open: close it first (radio.pairing_cancel)",
+                    ));
                 }
                 let full = self.store.nodes.len() >= MAX_NODES;
                 let mut rekeyed = false;
@@ -524,7 +528,7 @@ impl Radio {
                             node.name = name;
                         }
                     }
-                    None if full => return Err("16 nodes already".into()),
+                    None if full => return Err(Code::NodesFull.into()),
                     None => self.store.nodes.push(StoredNode {
                         addr,
                         key,
@@ -557,7 +561,7 @@ impl Radio {
             "radio.node_remove" => {
                 let addr = node_arg()?;
                 let Some(node) = self.store.node(addr) else {
-                    return Err("no such node".into());
+                    return Err(Code::NoSuchNode.into());
                 };
                 let base = format!("radio/nodes/{}", address(addr));
                 if let Some(kind) = props::kind(&node.kind) {
@@ -576,11 +580,11 @@ impl Radio {
             }
             "radio.node_rename" => {
                 let addr = node_arg()?;
-                let name = text("name").ok_or("invalid argument: name")?;
+                let name = text("name").ok_or_else(|| Failure::invalid("name is missing"))?;
                 if name.len() > NAME_MAX {
-                    return Err(format!("invalid argument: name is at most {NAME_MAX} bytes"));
+                    return Err(Failure::invalid(format_args!("name is at most {NAME_MAX} bytes")));
                 }
-                let node = self.store.node_mut(addr).ok_or("no such node")?;
+                let node = self.store.node_mut(addr).ok_or(Code::NoSuchNode)?;
                 node.name = name.to_owned();
                 out.push(Effect::Save);
                 out.push(self.node_topic(addr, now));
@@ -590,17 +594,17 @@ impl Radio {
                     None => 60,
                     Some(v) => match v.as_u64() {
                         Some(s @ 10..=600) => s,
-                        _ => return Err("invalid argument: seconds is 10 to 600".into()),
+                        _ => return Err(Failure::invalid("seconds is 10 to 600")),
                     },
                 };
                 if !self.north_up {
-                    return Err("the north bridge does not answer".into());
+                    return Err(Code::NorthBridgeSilent.into());
                 }
                 if self.pairing_until.is_some() {
-                    return Err("a pairing window is open already".into());
+                    return Err(Code::PairingOpen.into());
                 }
                 if self.store.nodes.len() >= MAX_NODES {
-                    return Err("16 nodes already".into());
+                    return Err(Code::NodesFull.into());
                 }
                 self.pairing_until = Some(now + seconds);
                 out.push(Effect::North(Message::PairingOpen(north::PairingOpen {
@@ -614,7 +618,7 @@ impl Radio {
                 }
                 out.push(self.pairing(now, None));
             }
-            _ => return Err("unknown op".into()),
+            _ => return Err(Code::UnknownOp.into()),
         }
         Ok((None, out))
     }
@@ -1071,7 +1075,7 @@ mod tests {
         let mut radio = radio_with_node("climate");
         assert_eq!(
             radio.request("radio.pairing_open", &json!({}), 0),
-            Err("the north bridge does not answer".into())
+            Err(Code::NorthBridgeSilent.into())
         );
         radio.on_north(hello(0), 0, 60);
         let (_, out) = radio
@@ -1085,15 +1089,14 @@ mod tests {
             published(&out, "radio/pairing").unwrap(),
             json!({"state": "open", "remaining": 30, "ts": 100})
         );
-        assert!(
-            radio.request("radio.pairing_open", &json!({}), 101).is_err(),
-            "open already"
+        assert_eq!(
+            radio.request("radio.pairing_open", &json!({}), 101),
+            Err(Code::PairingOpen.into())
         );
-        assert!(
-            radio
-                .request("radio.pairing_open", &json!({"seconds": 5}), 101)
-                .is_err()
-        );
+        let refused = radio
+            .request("radio.pairing_open", &json!({"seconds": 5}), 101)
+            .unwrap_err();
+        assert_eq!(refused.code, Code::InvalidArgument);
         let out = radio.on_north(
             Message::Paired(Paired {
                 node: 0x4444_4444,
@@ -1163,10 +1166,35 @@ mod tests {
         let add = json!({"addr": "0x22222222", "key": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"});
         assert_eq!(
             radio.request("radio.node_add", &add, 2).map(|_| ()),
-            Err("a pairing window is open: close it first (radio.pairing_cancel)".into())
+            Err(Failure::new(
+                Code::PairingOpen,
+                "a pairing window is open: close it first (radio.pairing_cancel)"
+            ))
         );
         radio.request("radio.pairing_cancel", &json!({}), 3).unwrap();
         assert!(radio.request("radio.node_add", &add, 4).is_ok());
+    }
+
+    #[test]
+    fn no_place_for_another_node() {
+        let mut radio = radio_with_node("climate");
+        radio.on_north(hello(0), 0, 60);
+        let add = |n: usize| json!({"addr": format!("0x222222{n:02x}"), "key": "5a".repeat(16)});
+        for n in 1..MAX_NODES {
+            radio.request("radio.node_add", &add(n), 1).unwrap();
+        }
+        assert_eq!(
+            radio.request("radio.node_add", &add(MAX_NODES), 2),
+            Err(Code::NodesFull.into())
+        );
+        assert_eq!(
+            radio.request("radio.pairing_open", &json!({}), 2),
+            Err(Code::NodesFull.into())
+        );
+        assert!(
+            radio.request("radio.node_add", &add(1), 3).is_ok(),
+            "known already"
+        );
     }
 
     #[test]
@@ -1229,11 +1257,11 @@ mod tests {
         assert!(out.contains(&clear("radio/nodes/0x11111111/state/temperature/system".into())));
         assert_eq!(
             radio.request("radio.node_remove", &json!({"addr": "0x11111111"}), 4),
-            Err("no such node".into())
+            Err(Code::NoSuchNode.into())
         );
         assert_eq!(
             radio.request("radio.volume", &json!({}), 4),
-            Err("unknown op".into())
+            Err(Code::UnknownOp.into())
         );
         let (_, out) = radio.request("radio.config", &json!({"channel": 2}), 5).unwrap();
         assert!(matches!(to_north(&out)[0], Message::Settings(s) if s.channel == 2));

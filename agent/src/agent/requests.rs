@@ -1,7 +1,9 @@
 //! Requests on `fiber/cmd` and their answers on `fiber/rsp/{id}` (`docs/mqtt-api.md`, "Requests").
 
 use std::collections::VecDeque;
+use std::fmt;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::buzzer::Pattern;
@@ -66,11 +68,106 @@ impl RecentIds {
     }
 }
 
+/// What went wrong, for a client to match: the table in `docs/mqtt-api.md` ("The codes"). A code
+/// never changes for the same failure (D36).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    UnknownOp,
+    InvalidArgument,
+    NorthBridgeSilent,
+    NoRadio,
+    NoBuzzer,
+    NoImage,
+    Flashing,
+    FlashLimit,
+    BootloaderSilent,
+    WrongChip,
+    ReadoutProtected,
+    FlashFailed,
+    PairingOpen,
+    NodesFull,
+    NoSuchNode,
+}
+
+impl Code {
+    /// Its words, for a failure with nothing more to say.
+    fn words(self) -> &'static str {
+        match self {
+            Code::UnknownOp => "unknown op",
+            Code::InvalidArgument => "invalid argument",
+            Code::NorthBridgeSilent => "the north bridge does not answer",
+            Code::NoRadio => "the radio is not there",
+            Code::NoBuzzer => "the buzzer is not there",
+            Code::NoImage => "this fiber program carries no firmware image",
+            Code::Flashing => "the north bridge is being written already",
+            Code::FlashLimit => "flashed three times in the last hour; try again later",
+            Code::BootloaderSilent => "the bootloader does not answer",
+            Code::WrongChip => "the chip is another one; nothing was erased",
+            Code::ReadoutProtected => "the chip has readout protection",
+            Code::FlashFailed => "flashing failed",
+            Code::PairingOpen => "a pairing window is open already",
+            Code::NodesFull => "16 nodes already",
+            Code::NoSuchNode => "no such node",
+        }
+    }
+}
+
+/// Why a request was not done: the code for a client, the words for a person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub code: Code,
+    pub error: String,
+}
+
+impl Failure {
+    pub fn new(code: Code, error: impl Into<String>) -> Self {
+        Failure {
+            code,
+            error: error.into(),
+        }
+    }
+
+    /// A parameter that is missing or wrong; `what` says which.
+    pub fn invalid(what: impl fmt::Display) -> Self {
+        Failure::new(Code::InvalidArgument, format!("invalid argument: {what}"))
+    }
+}
+
+impl From<Code> for Failure {
+    fn from(code: Code) -> Self {
+        Failure::new(code, code.words())
+    }
+}
+
+impl From<fiber_flasher::Error> for Failure {
+    fn from(error: fiber_flasher::Error) -> Self {
+        use fiber_flasher::Error;
+        let code = match error {
+            Error::NoAnswer { .. } => Code::BootloaderSilent,
+            Error::WrongChip { .. } => Code::WrongChip,
+            Error::ReadoutProtected { .. } => Code::ReadoutProtected,
+            Error::Refused(_)
+            | Error::Unexpected { .. }
+            | Error::Io(_)
+            | Error::BadImage(_)
+            | Error::Mismatch { .. } => Code::FlashFailed,
+        };
+        Failure::new(code, error.to_string())
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.error)
+    }
+}
+
 /// An answer, as `fiber/rsp/{id}` carries it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     pub id: String,
-    pub result: Result<Option<Value>, String>,
+    pub result: Result<Option<Value>, Failure>,
 }
 
 impl Answer {
@@ -81,10 +178,10 @@ impl Answer {
         }
     }
 
-    pub fn error(id: &str, error: impl Into<String>) -> Self {
+    pub fn error(id: &str, failure: impl Into<Failure>) -> Self {
         Answer {
             id: id.to_owned(),
-            result: Err(error.into()),
+            result: Err(failure.into()),
         }
     }
 
@@ -92,7 +189,9 @@ impl Answer {
         match &self.result {
             Ok(Some(data)) => json!({"id": self.id, "ok": true, "data": data}),
             Ok(None) => json!({"id": self.id, "ok": true}),
-            Err(error) => json!({"id": self.id, "ok": false, "error": error}),
+            Err(failure) => {
+                json!({"id": self.id, "ok": false, "code": failure.code, "error": failure.error})
+            }
         }
         .to_string()
     }
@@ -119,7 +218,7 @@ pub enum Chip {
 }
 
 fn invalid(id: &str, what: &str) -> Handled {
-    Handled::Answer(Answer::error(id, format!("invalid argument: {what}")))
+    Handled::Answer(Answer::error(id, Failure::invalid(what)))
 }
 
 /// The ports, as `ports.power` answers them.
@@ -259,7 +358,7 @@ pub fn handle(state: &mut State, request: &Request) -> Handled {
             }
             _ => invalid(id, "level is 0 to 100"),
         },
-        _ => Handled::Answer(Answer::error(id, "unknown op")),
+        _ => Handled::Answer(Answer::error(id, Code::UnknownOp)),
     }
 }
 
@@ -280,11 +379,18 @@ mod tests {
         }
     }
 
-    fn error(handled: Handled) -> String {
+    fn failure(handled: Handled) -> Failure {
         match handled {
             Handled::Answer(Answer { result: Err(e), .. }) => e,
             other => panic!("not an error: {other:?}"),
         }
+    }
+
+    /// The words of a request refused for its parameters.
+    fn error(handled: Handled) -> String {
+        let failure = failure(handled);
+        assert_eq!(failure.code, Code::InvalidArgument, "{failure}");
+        failure.error
     }
 
     #[test]
@@ -321,9 +427,109 @@ mod tests {
     fn answers() {
         assert_eq!(Answer::ok("u1", None).payload(), r#"{"id":"u1","ok":true}"#);
         assert_eq!(
-            Answer::error("u1", "not found").payload(),
-            r#"{"error":"not found","id":"u1","ok":false}"#
+            Answer::ok("u1", Some(json!({"crc": "0x6f1c2a90"}))).payload(),
+            r#"{"data":{"crc":"0x6f1c2a90"},"id":"u1","ok":true}"#
         );
+        assert_eq!(
+            Answer::error("u1", Code::NoSuchNode).payload(),
+            r#"{"code":"no_such_node","error":"no such node","id":"u1","ok":false}"#
+        );
+    }
+
+    const DOCUMENT: &str = include_str!("../../../docs/mqtt-api.md");
+
+    /// The document's example of a refused request is the agent's answer to it.
+    #[test]
+    fn the_documents_refused_request() {
+        let shown = DOCUMENT
+            .lines()
+            .find(|line| line.contains(r#""ok":false"#))
+            .unwrap();
+        let request = Request {
+            id: "3f2b8c1e".into(),
+            ..request("ports.power", json!({"port": 9, "power": false}))
+        };
+        let Handled::Answer(answer) = handle(&mut state(), &request) else {
+            panic!("not answered");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&answer.payload()).unwrap(),
+            serde_json::from_str::<Value>(shown).unwrap()
+        );
+    }
+
+    /// The document's table and the codes are the same, with the same words where they are fixed.
+    #[test]
+    fn the_documents_codes() {
+        use Code::*;
+        let fixed = [
+            UnknownOp,
+            NorthBridgeSilent,
+            NoRadio,
+            NoBuzzer,
+            NoImage,
+            Flashing,
+            FlashLimit,
+            PairingOpen,
+            NodesFull,
+            NoSuchNode,
+        ];
+        let varied = [
+            InvalidArgument,
+            BootloaderSilent,
+            WrongChip,
+            ReadoutProtected,
+            FlashFailed,
+        ];
+        let name = |code: Code| json!(code).as_str().unwrap().to_owned();
+        let rows: Vec<(&str, &str)> = DOCUMENT
+            .split_once("| `code` | `error` |")
+            .unwrap()
+            .1
+            .lines()
+            .skip(2)
+            .map_while(|line| line.strip_prefix("| `")?.split_once("` | "))
+            .collect();
+        let mut documented: Vec<String> = rows.iter().map(|(code, _)| code.to_string()).collect();
+        assert_eq!(
+            documented.pop().as_deref(),
+            Some("failed"),
+            "for what has no code"
+        );
+        documented.sort();
+        let mut codes: Vec<String> = fixed.iter().chain(&varied).map(|code| name(*code)).collect();
+        codes.sort();
+        assert_eq!(documented, codes);
+        for code in fixed {
+            let (_, row) = rows.iter().find(|(shown, _)| *shown == name(code)).unwrap();
+            assert!(row.starts_with(&format!("`{}`", code.words())), "{code:?}: {row}");
+        }
+    }
+
+    #[test]
+    fn the_flashers_errors() {
+        use fiber_flasher::Error;
+        let code = |error: Error| Failure::from(error).code;
+        assert_eq!(code(Error::NoAnswer { attempts: 3 }), Code::BootloaderSilent);
+        let wrong = Error::WrongChip {
+            found: 0x497,
+            expected: 0x443,
+        };
+        assert_eq!(code(wrong), Code::WrongChip);
+        assert_eq!(code(Error::ReadoutProtected { level: 1 }), Code::ReadoutProtected);
+        for error in [
+            Error::Refused("erase"),
+            Error::Unexpected {
+                what: "erase",
+                byte: 0,
+            },
+            Error::Io(std::io::ErrorKind::TimedOut.into()),
+            Error::BadImage("empty".into()),
+            Error::Mismatch { address: 0x0800_0000 },
+        ] {
+            let words = error.to_string();
+            assert_eq!(Failure::from(error), Failure::new(Code::FlashFailed, words));
+        }
     }
 
     #[test]
@@ -442,8 +648,8 @@ mod tests {
             }
         );
         assert_eq!(
-            error(handle(&mut s, &request("reboot", Value::Null))),
-            "unknown op"
+            failure(handle(&mut s, &request("reboot", Value::Null))),
+            Code::UnknownOp.into()
         );
     }
 

@@ -4,10 +4,10 @@ How HARDWARIO Manager on a phone talks to a FIBER over Bluetooth Low Energy: to 
 it is, how far its setup is, and to put it on Wi-Fi. Nothing else goes over Bluetooth; everything
 else is MQTT ([`mqtt-api.md`](mqtt-api.md)).
 
-**Status: a draft (T28), reviewed by the people who make HARDWARIO Manager** (GitHub issue 4,
-2026-12-09). Their three findings and three proposals are in this page: two findings and one
-proposal as they made them, the rest as the maintainer decided (D34, D35, D36, 2026-12-16).
-Nothing is built on it until both sides agree (D3). Not tried with a phone.
+**Status: agreed with the people who make HARDWARIO Manager** (D3; GitHub issue 4, their review
+2026-12-09, their yes 2026-12-16). Their three findings and three proposals are in this page: two
+findings and one proposal as they made them, the rest as the maintainer decided (D34, D35, D36,
+2026-12-16). The FIBER's side is not built yet (T29), and nothing of it was tried with a phone.
 
 ## What it is for
 
