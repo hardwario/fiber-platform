@@ -21,7 +21,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3, T74, T80, T82 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
 | M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83, T84, T85 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
-| M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75, T86 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
+| M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75, T86, T87 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
 | M5 | The north bridge | T22 to T27, T47, T53, T68, T76, T77, T78 | TOWER nodes pair with the FIBER and their events arrive on MQTT (held on a FIBER with two nodes, 2026-11-20; the 24 hours and a replay on air are left, T27) |
@@ -44,7 +44,7 @@ BlueZ over D-Bus, and NetworkManager asks polkit; `[GATT] Client = false` turns 
 a device that connects to the FIBER, so a program of the user's that reads Bluetooth sensors is not touched;
 FIBER Setup writes the Wi-Fi country also without a Wi-Fi network. The documents, the agent's code with its
 tests (`zbus` 5.19.2; BlueZ and NetworkManager made up on a socket pair) and the role are written and
-committed. HARDWARIO Manager quotes *Set up from the phone* word for word, which is one character more than
+committed (`eb02452`, CI green). HARDWARIO Manager quotes *Set up from the phone* word for word, which is one character more than
 the menu had room for, so the menu is drawn from edge to edge now.
 
 On the bench without a phone (2026-12-30, a bench build run through drop-ins in `/run`, the files of the role
@@ -58,11 +58,15 @@ was not changed. A window nobody used closed by itself after 5:00. The bench bui
 Bluetooth blocked as before; `target/t29/on.sh` and `off.sh` put it there and take it away.
 
 The `fiber` program grew from 6.6 MB (1.3.1) to 11.7 MB and the release archive from 2.6 MB to 4.3 MB; `zbus`
-brings 42 packages. Whether it can be smaller was not looked into.
+brings 42 packages. T87 made both smaller than in 1.3.1.
 
 Next: the bench with a phone and the maintainer (what it needs is in `docs/bench-checks.md`, check 7). It
-waits for a HARDWARIO Manager with the new profile (`apps/manager!515`): the maintainer asks Matěj Přikryl
-for a build (2026-12-30). Joining a network was tried against a made-up NetworkManager only.
+waits for a HARDWARIO Manager with the new profile: the maintainer asked Matěj Přikryl by email for a build
+for Android and iPhone (2026-12-30), no answer yet. It is `apps/manager!555` (branch
+`feat/fiber-platform-only`, `82fdd387`, 2026-12-21), which contains `!515` and follows the agreed profile; it
+is not in the app's `dev`, and has conflicts with it in 8 files. It must be a debug or profile build: a release build of the app hides FIBER. Its code was read
+against the FIBER's (2026-12-30): the UUIDs, the pieces, the five requests, their fields, times and codes are
+the same on both sides. Joining a network was tried against a made-up NetworkManager only.
 
 - [x] The documents: `docs/ble.md` ("On the FIBER"), `docs/front-panel.md` (the menu and the pages),
       `docs/provisioning.md` ("The agent") (2026-12-30)
@@ -599,6 +603,9 @@ cannot be used: the driver puts it on one master only, the master of the first D
 
 ### T52. The Bluetooth profile in HARDWARIO Manager: a merge request (M6)
 
+State (2026-12-30): the app's developer went on from it in `apps/manager!555` (2026-12-21): this commit, and
+on top the errors by code, the bond kept, and FIBER Platform as the only FIBER in the HARDWARIO app. That is
+the one to build for T29's bench. Seen in git only; the merge requests' pages and pipelines were not.
 State (2026-11-22): the merge request is open, `apps/manager!515`
 (`https://gitlab.hardwario.com/apps/manager/-/merge_requests/515`), from the branch
 `feat/fiber-platform-ble` (one commit, `2acc7e4a`, off `dev`) into `dev`. Its title says "not yet
@@ -1602,6 +1609,51 @@ clusters, signed commands); Yocto images; firmware updates over the air for radi
 revision 1.3 (D9); TLS or a broker inside the agent (D19); a full-screen terminal interface.
 
 ## Tasks done
+
+### T87. A smaller `fiber` program (M2)
+
+Done 2026-12-30, at the maintainer's word. With T29 the program grew from 6.6 MB to 11.7 MB and
+the release archive from 2.6 MB to 4.3 MB. The release build used Cargo's defaults: there was no
+`[profile.release]` in the root `Cargo.toml`. Of the 11.7 MB, 3.7 MB are the symbol tables (`.symtab`,
+`.strtab`), 5.7 MB the code, 1.5 MB what unwinding a panic needs. Measured on the maintainer's Mac, each a
+clean build of the same code (the times with 5 or 8 jobs, so only roughly comparable):
+
+| `strip` | `codegen-units` | `lto` | `opt-level` | The program | With `gzip -9` | Build |
+|---|---|---|---|---|---|---|
+| no | 16 | no | 3 | 11.7 MB | 4.2 MB | 33 s |
+| yes | 16 | no | 3 | 8.0 MB | 3.6 MB | 33 s |
+| yes | 1 | no | 3 | 6.0 MB | 2.9 MB | 62 s |
+| yes | 1 | thin | 3 | 6.1 MB | 3.0 MB | 65 s |
+| yes | 1 | fat | 3 | 5.7 MB | 2.8 MB | 75 s |
+| yes | 1 | fat | 2 | 5.4 MB | 2.7 MB | 72 s |
+| yes | 1 | no | `s` | 5.3 MB | 2.4 MB | 53 s |
+| yes | 1 | fat | `s` | 4.4 MB | 2.2 MB | 64 s |
+
+The code by crate (`cargo bloat`, a guess by its own words): `std` 1.2 MB, `zbus` 1.1 MB and `zvariant` 0.2 MB,
+the agent 0.9 MB, YAML (`serde-saphyr` and what it needs) 0.8 MB, `tokio` 0.4 MB, `clap` 0.3 MB.
+
+On `fiber-19cb4010`, each as the agent for 60 s (through a drop-in in `/run`, taken away again):
+
+| Build | Memory (`VmRSS`) | Processor in 60 s |
+|---|---|---|
+| 1.3.1, as published, without T29 | 3.3 MB | 138 ms |
+| Cargo's defaults | 4.8 MB | 137 ms (0.23 % of one core) |
+| `lto = "fat"`, `opt-level = 3` | 4.0 MB | 135 ms |
+| `lto = "fat"`, `opt-level = "s"` | 3.6 MB | 171 ms (0.29 % of one core) |
+
+Chosen: the last one. It costs 34 ms a minute, and the archive is 2.27 MB, smaller than 1.3.1's 2.62 MB with
+T29 in it. `just check` passes with it (64 s, 54 s before). So do `just check-container` and
+`just check-install`; `just check-converge` was not run with it here, CI does on the push.
+
+- [x] Measured: the program, the archive and the build time with the symbols left out, link-time optimisation,
+      1 codegen unit and `opt-level` 3, 2, `s`; and which crates the code is from
+- [x] The setting chosen and written in the root `Cargo.toml`, with the reason; a panic still unwinds, so that
+      a task of the agent that panics does not take the agent with it
+- [x] `just check`; the release archive still the same in every build
+- [x] On a FIBER: the agent runs, its memory and its share of the processor against a build with the defaults
+
+- Needs: T29's code (committed 2026-12-30).
+- Done when: the archive is smaller, the numbers are written here, and the agent with it ran on a FIBER.
 
 ### T86. An error while the south bridge is silent (D40) (M2)
 

@@ -54,6 +54,16 @@ futures-util = { version = "0.3", default-features = false }
 # /etc/fiber/agent.toml (only the reading half).
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse"] }
 
+# The `fiber` program every FIBER downloads: 4.4 MB with this, 11.7 MB with Cargo's defaults (T87). It
+# waits most of the time, so it is built for size, not for speed (seen: 171 ms of a core in 60 s against
+# 137 ms). A panic names its file and line without the symbols, and it still unwinds (Cargo's default),
+# so that a task of the agent that panics ends alone.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
 # Opted into by every member with `[lints] workspace = true` (the same rules as FIBER Setup).
 [workspace.lints.rust]
 unsafe_code = "deny"
