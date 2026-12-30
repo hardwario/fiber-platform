@@ -10,7 +10,13 @@
     group: root
     mode: "0755"
 
-- name: The concentrator daemon, checked by its sha256
+- name: Whether the concentrator daemon's archive is there
+  ansible.builtin.stat:
+    path: "/opt/fiber/concentratord/{{ fiber_versions.concentratord }}/concentratord.tar.gz"
+    checksum_algorithm: sha256
+  register: chirpstack_daemon_archive
+
+- name: "Download: the concentrator daemon {{ fiber_versions.concentratord }}"
   ansible.builtin.get_url:
     url: "{{ 'https://artifacts.chirpstack.io/downloads/chirpstack-concentratord/'
       ~ 'chirpstack-concentratord-sx1302_' ~ fiber_versions.concentratord ~ '_linux_arm64.tar.gz' }}"
@@ -19,6 +25,7 @@
     owner: root
     group: root
     mode: "0644"
+  when: (chirpstack_daemon_archive.stat.checksum | default('')) != fiber_versions.concentratord_sha256
 
 # Compared with the archive at every apply (0.2 s on a FIBER), not only looked for: a power cut can leave
 # a file that is there but empty (T84).

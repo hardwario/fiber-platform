@@ -63,7 +63,7 @@ settings:
 | `/var/lib/fiber/platform/pending` | There while an apply is asked for and not finished |
 | `/var/lib/fiber/radio/nodes.json` | The radio's nodes, their keys and names, and the gateway's address: the agent's (D8; `docs/mqtt-api.md`, "The radio") |
 | `/var/log/fiber/platform.log` | Every apply |
-| `/run/fiber/platform/status.json` | Live progress: state, step, result per component, reboot needed |
+| `/run/fiber/platform/status.json` | Live progress: state, step, what it downloads, result per component, reboot needed |
 
 **The footprint rule** stands in for a package manager's file list: every file written outside
 `/opt/fiber`, `/etc/fiber` and `/var/lib/fiber` is named `fiber-*` or sits in a drop-in directory,
@@ -116,10 +116,16 @@ work:
 3. **A step's result is its run's exit status.** A component whose requirement did not come up in
    this run is skipped, and so is everything when `common` fails. One unreachable package source
    stops only the components that need it.
-4. **As each step ends:** its result goes to `results.json`, the progress to
-   `/run/fiber/platform/status.json` and to the Avahi record, and Ansible's output to
-   `/var/log/fiber/platform.log`. At the end the status and the log are copied to the boot
-   partition (`fiber-platform-status.json`, `fiber-platform.log`).
+4. **As each step ends:** its result goes to `results.json`, and the progress to
+   `/run/fiber/platform/status.json` and to the Avahi record. Ansible's output goes to
+   `/var/log/fiber/platform.log` as it comes. At the end the status and the log are copied to the
+   boot partition (`fiber-platform-status.json`, `fiber-platform.log`).
+   **A download shows while it runs:** a role's task that downloads has a name that starts with
+   `Download: `, and the rest of the name says what. The program reads that name in Ansible's output.
+   Such a task runs only when there is something to download. When it takes longer than 2 s,
+   `status.json` gets `download` (`what`, and `minutes`, brought up to date every minute) until the task
+   ends. The display, `fiber platform status` and `fiber platform apply` show it. An apt task's download
+   includes the installing of what it brought.
 5. **The end:** 0 when every step is `ok`; 10 when also a role asked for a restart (it touches
    `/run/fiber/platform/restart-needed`); 20 otherwise. On 0 and 10 `pending` is removed; on 20 it
    stays, and the service tries again after 10 s, then with longer and longer pauses, up to
@@ -268,16 +274,18 @@ platform writes `/etc/mosquitto/conf.d/fiber.conf`:
 
 - **Node.js 24 from NodeSource,** with its key vendored in the role
   (`/etc/apt/keyrings/fiber-nodesource.asc`) and an apt preference that keeps `nodejs` on
-  NodeSource. **Node-RED from npm,** `npm install -g --omit=dev node-red@<pin>`, run only when that
-  version is not the one installed to the end.
-- **An install that was cut off** (a power cut, `RESET`) is put right by the next apply. Once npm has
-  ended, the role writes the version into `fiber-installed` in the package's directory, for Node-RED and
-  for the dashboard. npm puts a new directory in place of the old one, so the file is gone from the moment
-  it starts to change something, and without it the role runs npm again. The version in `package.json`
-  does not tell: 7 of 15 cuts of npm left the new one there with packages missing (in a container), and a
-  power cut also leaves files empty that were not on the disk yet: 2,958 of 3,991 on a FIBER (2026-12-30,
-  T84). npm run again unpacks all of Node-RED's packages again, so nothing of that stays. How the dashboard
-  is put right is below.
+  NodeSource. **Node-RED from npm,** `node-red@<pin>`, only when that version is not the one installed.
+- **Everything is downloaded first,** beside the version in use, and Node-RED runs on meanwhile, however
+  slow the connection. npm alone would take the old version away before it downloads the new one, and when
+  it is stopped it would not put it back in time (tried in a container, 2026-12-30, T84). Node-RED goes
+  into `/var/lib/fiber/platform/node-red-new`. When both downloads are there, the role writes the
+  version into `fiber-installed` in the package's directory, has it all written to the disk, and swaps the
+  new directory with the old one in one step (`mv --exchange`). A download that fails, or a power cut,
+  leaves the old version as it was. The version in `package.json` alone would not tell a whole install
+  from a cut one: a cut leaves files empty that were not on the disk yet (2,958 of 3,991 on a FIBER).
+- **A download takes 1 hour at most,** Node-RED's and the dashboard's each. Then it is stopped, the step
+  fails, and the apply tries again. What was downloaded stays in npm's cache until the install is done,
+  so the next try goes on from there.
 - **The user `nodered`,** in the groups `dialout`, `gpio`, `i2c` and `spi`, with
   `/var/lib/node-red` as its directory. **Our own `nodered.service`,** with Node's memory capped at
   256 MB.
@@ -287,12 +295,15 @@ platform writes `/etc/mosquitto/conf.d/fiber.conf`:
   again, so the owner's changes, and a changed password, stay.
 - **The dashboard** (D20): `@flowfuse/node-red-dashboard`, pinned, installed in
   `/var/lib/node-red` by the user `nodered`, as Node-RED's palette would, and only when that
-  version is not the one there to the end (above). npm's integrity of it is checked against the pinned one.
-- **A cut while the dashboard installs:** npm looks at the versions only there, and would leave an empty
-  file as it is. So `/var/lib/fiber/platform/dashboard-installing` is there while that install runs. An
-  apply that finds it takes `/var/lib/node-red/node_modules` away and installs everything in Node-RED's
-  `package.json` again, the owner's own nodes too. It needs the internet for that. After an install that
-  only failed (no internet) nothing is taken away: npm puts back what was there.
+  version is not the one there (`fiber-installed`, as above). It lies among the owner's own nodes, so it
+  cannot be swapped like Node-RED. It is installed twice: first in an empty directory, which brings
+  everything into npm's cache and is thrown away, then in its place from the cache. npm's integrity of
+  it is checked against the pinned one.
+- **A power cut while the dashboard goes to its place:** npm looks at the versions only there, and would
+  leave an empty file as it is. So `/var/lib/fiber/platform/dashboard-installing` is there while that
+  install runs. An apply that finds it takes `/var/lib/node-red/node_modules` away and installs
+  everything in Node-RED's `package.json` again, the owner's own nodes too. It needs the internet for
+  that. After an install that only failed nothing is taken away: npm puts back what was there.
 - **A flow to start from,** written only when there is no `flows.json`: a broker node on
   `localhost:1883`, everything under `fiber/#` in the debug panel, a line for each reading of the
   thermometers, and a table of them on the dashboard (`/dashboard/thermometers`).
@@ -428,7 +439,7 @@ Third-party repositories are written in deb822 form with a vendored armored key
 |---|---|---|
 | Mosquitto | Debian: `mosquitto`, `mosquitto-clients` 2.0.21 | With no listener configured it serves port 1883 on loopback only, anonymously, which is the default wanted. `mqtt.lan: true` adds port 1884 with a login, `mqtt.tls: true` port 8883 over TLS with the same login (`per_listener_settings true` must come first in the file). One drop-in in `/etc/mosquitto/conf.d`. |
 | Node.js | NodeSource: `https://deb.nodesource.com/node_24.x`, suite `nodistro`. Key `https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key`, fingerprint `6F71F525282841EEDAF851B42F59B5F99B1BE0B4` | Debian's Node.js 20 is too old for Node-RED 5. An apt preference keeps `nodejs` on NodeSource. |
-| Node-RED | `npm install -g --omit=dev node-red@<pinned>` (5.0.12, the newest on 2026-12-24; it asks for Node.js 22.9 or newer, and brings `bcryptjs` 3.0.3). The dashboard: `@flowfuse/node-red-dashboard` 1.39.0 (2026-12-07, the newest that was at least 14 days old on 2026-12-24; it asks for Node-RED 3 or newer) | The installer script the old FIBER documentation names is gone (its URL returns 404), and its successor is not idempotent. Own `nodered.service` as a system user `nodered`, port 1880, `adminAuth` written before the first start, a starter flow copied only if none exists. |
+| Node-RED | `npm install --global --omit=dev node-red@<pinned>`, into a directory beside the version in use (5.0.12, the newest on 2026-12-24; it asks for Node.js 22.9 or newer, and brings `bcryptjs` 3.0.3). The dashboard: `@flowfuse/node-red-dashboard` 1.39.0 (2026-12-07, the newest that was at least 14 days old on 2026-12-24; it asks for Node-RED 3 or newer) | The installer script the old FIBER documentation names is gone (its URL returns 404), and its successor is not idempotent. Own `nodered.service` as a system user `nodered`, port 1880, `adminAuth` written before the first start, a starter flow copied only if none exists. |
 | ChirpStack | `https://artifacts.chirpstack.io/packages/4.x/deb`. Key `https://artifacts.chirpstack.io/packages/chirpstack.key`, fingerprint `E078226D4144665AD8793A601CE2AFD36DBCCA00`. Packages `chirpstack-sqlite`, `chirpstack-gateway-bridge`, `chirpstack-mqtt-forwarder`; Debian `redis-server` | **The package starts on install, on `0.0.0.0:8080` with admin/admin.** Install it with `policy_rc_d: 101`, then `set-password --password-file` and `create-api-key` before the first start. The repository keeps one version per package, so pin the major only. A region file is mandatory. The unit is `chirpstack-sqlite.service`, and since 4.20.0 the package replaces the placeholder API secret with a random one on install (both read from the package, 2026-11-17). The Gateway Bridge (4.1.2): its `postinst` creates the user `gatewaybridge`, copies its unit into `/lib/systemd/system` and enables it, and starts it only on an upgrade; its settings file is a conffile, which `postinst` sets to `gatewaybridge` and 0640 each time; its default topics have no region prefix (read from the package, 2026-12-06). |
 | Concentrator daemon | Tarball `chirpstack-concentratord-sx1302_4.7.2_linux_arm64.tar.gz` from `artifacts.chirpstack.io/downloads`, sha256 `50be60bf377a611350ed4bfb5fc25bb058b113b43071d0f1a7d0d1a48fea2c6d` (2026-12-11; 4.7.1 is the one that ran with a card) | Model `rak_5146`, flag `USB`. Always installed with `chirpstack`, started by a udev rule when the card (USB `0483:5740`) appears: the card can show up long after boot. |
 | Ansible | Debian: `ansible-core` 2.19 and `python3-debian`, installed with `--no-install-recommends` | Without that flag apt also installs the `ansible` collection bundle (205 MB). `python3-debian` is what the deb822 module needs. |

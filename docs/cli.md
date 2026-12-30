@@ -368,6 +368,11 @@ chirpstack  left alone     -
 - **The last results** are in `/var/lib/fiber/platform/results.json`, written by `fiber
   platform apply`. A result counts only while it is for what the file wants now: a component
   turned on since its last apply is `not applied yet`.
+- **While an apply runs** the line `Apply` says where it is, and what it downloads and for how long:
+
+```
+Apply    running: step 5 of 6, node-red, downloading Node-RED 5.0.12 (12 min)
+```
 
 ### `fiber platform enable <component>...`
 
@@ -407,9 +412,13 @@ $ sudo fiber platform apply
 The apply runs as fiber-platform-apply.service; its log: /var/log/fiber/platform.log
 common: up, nothing changed
 chirpstack: off, nothing changed
+mosquitto: downloading mosquitto, mosquitto-clients
 mosquitto: up, 4 changes
 Done.
 ```
+
+A download is named when it takes longer than 2 s. A step that fails while it downloads says so, and why:
+`node-red: failed: downloading Node-RED 5.0.12: npm error code ENOTFOUND`.
 
 | Exit status | Meaning |
 |---|---|

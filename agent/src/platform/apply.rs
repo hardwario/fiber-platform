@@ -10,6 +10,7 @@
 //! of a step is the exit status of its run. A component whose requirement did not come up in
 //! this run is skipped.
 
+use std::cell::RefCell;
 use std::fs::File;
 use std::io::Write;
 use std::os::unix::process::CommandExt;
@@ -20,6 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
+use super::ansible::{self, Download};
 use super::catalog::Catalog;
 use super::file::{Platform, Settings};
 use super::results::{ComponentResult, Outcome, Results, Wanted};
@@ -106,9 +108,42 @@ pub struct Status {
     pub step: usize,
     pub steps: usize,
     pub component: Option<String>,
+    /// What the step downloads, while that takes long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<Download>,
     pub restart_needed: bool,
     pub message: Option<String>,
     pub results: Vec<StepResult>,
+}
+
+impl Status {
+    /// What `fiber platform status` says of an apply that runs: `running: step 5 of 6, node-red`,
+    /// and what it downloads.
+    pub fn words(&self) -> String {
+        let mut words = format!("running: step {} of {}", self.step, self.steps);
+        for more in [
+            self.component.clone(),
+            self.download.as_ref().map(Download::words),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            words.push_str(", ");
+            words.push_str(&more);
+        }
+        words
+    }
+}
+
+/// The apply that runs for the request in `pending`: none while it waits for its next try.
+pub fn running(paths: &Paths) -> Option<Status> {
+    let request = read_trimmed(&paths.platform_pending())?;
+    read_status(paths).filter(|s| s.state == ApplyState::Running && s.run == request)
+}
+
+fn read_status(paths: &Paths) -> Option<Status> {
+    let text = std::fs::read_to_string(paths.platform_status()).ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 /// The steps of an apply: `common`, what is turned off, what is brought up.
@@ -199,39 +234,6 @@ pub fn run_steps(
     results
 }
 
-/// The number of changes in the recap line of `ansible-playbook`:
-/// `localhost : ok=5 changed=2 unreachable=0 failed=0 ...`.
-pub fn changes_in(output: &str) -> Option<u32> {
-    output
-        .lines()
-        .rev()
-        .find(|l| l.contains(" ok=") && l.contains(" changed="))
-        .and_then(|line| {
-            let rest = &line[line.find("changed=")? + "changed=".len()..];
-            rest.split_whitespace().next()?.parse().ok()
-        })
-}
-
-/// The reason of the first failed task: the `msg` of `fatal: [localhost]: FAILED! => {...}`.
-pub fn failure_in(output: &str) -> Option<String> {
-    let line = output
-        .lines()
-        .find(|l| l.contains("FAILED!") || l.starts_with("fatal:"))?;
-    let json = line.find("=> ").map(|i| &line[i + 3..]);
-    let message = json
-        .and_then(|j| serde_json::from_str::<serde_json::Value>(j).ok())
-        .and_then(|v| v.get("msg").and_then(|m| m.as_str().map(str::to_owned)))
-        .unwrap_or_else(|| line.trim().to_owned());
-    let message: String = message
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(300)
-        .collect();
-    Some(message)
-}
-
 /// Seconds since 1970 as RFC 3339 in UTC, `2026-11-17T21:04:05Z`.
 pub fn rfc3339(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -265,6 +267,8 @@ struct Ansible<'a> {
     /// No systemd runs (the image's chroot): `systemctl` and Ansible's systemd module enable and
     /// disable units without it.
     offline: bool,
+    /// Told what a step downloads, while that takes long, and when it is over.
+    show: &'a dyn Fn(Option<Download>),
 }
 
 impl Ansible<'_> {
@@ -315,17 +319,20 @@ impl Runner for Ansible<'_> {
             step.component,
             rfc3339(SystemTime::now())
         ));
-        let output = Command::new("ansible-playbook")
-            .args(["-i", "localhost,", "-c", "local"])
-            .arg(ansible.join("site.yml"))
-            .arg("-e")
-            .arg(format!("@{}", vars_file.display()))
-            .env("ANSIBLE_CONFIG", ansible.join("ansible.cfg"))
-            .env("LC_ALL", "C.UTF-8")
-            .env("ANSIBLE_NOCOLOR", "1")
-            .envs(self.offline.then_some(("SYSTEMD_OFFLINE", "1")))
-            .output();
-        match output {
+        let ended = ansible::run(
+            Command::new("ansible-playbook")
+                .args(["-i", "localhost,", "-c", "local"])
+                .arg(ansible.join("site.yml"))
+                .arg("-e")
+                .arg(format!("@{}", vars_file.display()))
+                .env("ANSIBLE_CONFIG", ansible.join("ansible.cfg"))
+                .env("LC_ALL", "C.UTF-8")
+                .env("ANSIBLE_NOCOLOR", "1")
+                .envs(self.offline.then_some(("SYSTEMD_OFFLINE", "1"))),
+            &mut self.log,
+            self.show,
+        );
+        match ended {
             Err(e) => {
                 let message = format!("cannot run ansible-playbook: {e}");
                 self.log(&format!("{message}\n"));
@@ -335,31 +342,25 @@ impl Runner for Ansible<'_> {
                     message: Some(message),
                 }
             }
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                self.log(&stdout);
-                self.log(&stderr);
-                let ok = output.status.success();
-                Ran {
-                    ok,
-                    changes: changes_in(&stdout),
-                    message: (!ok).then(|| {
-                        failure_in(&stdout)
-                            .or_else(|| stderr.lines().find(|l| !l.trim().is_empty()).map(str::to_owned))
-                            .unwrap_or_else(|| format!("ansible-playbook ended with {}", output.status))
-                    }),
-                }
-            }
+            Ok(ended) => Ran {
+                ok: ended.status.success(),
+                changes: ended.changes,
+                message: ended.message,
+            },
         }
+    }
+}
+
+/// Writes `status.json`.
+fn write_status(paths: &Paths, status: &Status) {
+    if let Ok(json) = serde_json::to_string_pretty(status) {
+        let _ = write_file(&paths.platform_status(), &(json + "\n"), 0o644);
     }
 }
 
 /// Writes the status, and the Avahi record that carries it.
 fn publish(paths: &Paths, status: &Status) {
-    if let Ok(json) = serde_json::to_string_pretty(status) {
-        let _ = write_file(&paths.platform_status(), &(json + "\n"), 0o644);
-    }
+    write_status(paths, status);
     let service = paths.avahi_service();
     if service.parent().is_some_and(Path::is_dir) {
         let before = std::fs::metadata(&service).and_then(|m| m.modified()).ok();
@@ -454,6 +455,11 @@ fn read_trimmed(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
 }
 
+/// The line `apply` prints of a download that begins to take long; none at its later minutes.
+fn download_line(download: Option<&Download>) -> Option<String> {
+    download.filter(|d| d.minutes == 0).map(Download::words)
+}
+
 /// One apply: the plan, its steps, the status as it goes. Returns the exit status.
 fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
     let release = Release::of_this_program()
@@ -467,6 +473,7 @@ fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
         step: 0,
         steps: 0,
         component: None,
+        download: None,
         restart_needed: false,
         message: None,
         results: Vec::new(),
@@ -505,6 +512,17 @@ fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
     let fail_on_purpose = std::fs::read_to_string(paths.platform_run_dir().join("fail-on-purpose"))
         .map(|t| t.split_whitespace().map(str::to_owned).collect())
         .unwrap_or_default();
+    // The status is the steps' and the download's: the one is written between two runs, the other
+    // during one.
+    let status = RefCell::new(status);
+    let show = |download: Option<Download>| {
+        let mut status = status.borrow_mut();
+        if let (Some(component), Some(line)) = (&status.component, download_line(download.as_ref())) {
+            println!("{component}: {line}");
+        }
+        status.download = download;
+        write_status(paths, &status);
+    };
     let mut runner = Ansible {
         paths,
         release: &release,
@@ -512,6 +530,7 @@ fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
         log,
         fail_on_purpose,
         offline: false,
+        show: &show,
     };
 
     let mut record_error = None;
@@ -520,7 +539,9 @@ fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
         if let Err(e) = record(paths, result) {
             record_error.get_or_insert(e);
         }
+        let mut status = status.borrow_mut();
         status.results.push(result.clone());
+        status.download = None;
         // The next step, or the number of steps when this was the last.
         status.step = (index + 2).min(steps.len());
         status.component = steps.get(index + 1).map(|s| s.component.clone());
@@ -530,6 +551,8 @@ fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
         eprintln!("error: {e:#}");
     }
 
+    let mut log = runner.log.take();
+    let mut status = status.borrow_mut();
     let all_ok = results.iter().all(|r| r.result == Outcome::Ok);
     status.restart_needed = paths.platform_run_dir().join("restart-needed").exists();
     status.state = if all_ok {
@@ -539,7 +562,7 @@ fn apply_once(paths: &Paths, request: &str) -> Result<u8> {
     };
     status.component = None;
     publish(paths, &status);
-    if let Some(log) = &mut runner.log {
+    if let Some(log) = &mut log {
         let _ = writeln!(
             log,
             "=== {:?}{}",
@@ -589,6 +612,7 @@ pub fn turn_all_off(paths: &Paths, release: &Release) -> Result<bool> {
         log,
         fail_on_purpose: Vec::new(),
         offline: false,
+        show: &|_| {},
     };
     let results = run_steps(&catalog, &steps, &mut runner, |_, result| {
         println!("{}", result.line())
@@ -662,6 +686,7 @@ pub fn image(paths: &Paths, base: Option<&str>) -> Result<ExitCode> {
         log: None,
         fail_on_purpose: Vec::new(),
         offline: true,
+        show: &|_| {},
     };
     let results = run_steps(&catalog, &image_steps(&catalog), &mut runner, |_, result| {
         println!("{}", result.line())
@@ -784,13 +809,11 @@ pub fn apply(paths: &Paths) -> Result<ExitCode> {
 fn follow(paths: &Paths, request: &str) -> Result<ExitCode> {
     let started = Instant::now();
     let mut shown = 0;
+    // The step and what it downloads, when that was printed.
+    let mut downloading = None;
     loop {
         std::thread::sleep(Duration::from_millis(300));
-        let status: Option<Status> = std::fs::read_to_string(paths.platform_status())
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .filter(|s: &Status| s.run == request);
-        let Some(status) = status else {
+        let Some(status) = read_status(paths).filter(|s| s.run == request) else {
             // Not started yet. If the service is not even running, it is not going to.
             if started.elapsed() > Duration::from_secs(60) {
                 let state = systemctl(&["is-active", "fiber-platform-apply.service"])?;
@@ -806,6 +829,13 @@ fn follow(paths: &Paths, request: &str) -> Result<ExitCode> {
             println!("{}", result.line());
         }
         shown = status.results.len();
+        if let (Some(component), Some(download)) = (&status.component, &status.download) {
+            let now = Some((status.step, download.what.clone()));
+            if downloading != now {
+                println!("{component}: {}", download.words());
+                downloading = now;
+            }
+        }
         match status.state {
             ApplyState::Running => {}
             ApplyState::Failed => {
@@ -1022,23 +1052,6 @@ mod tests {
     }
 
     #[test]
-    fn what_ansible_prints() {
-        let out = "PLAY RECAP ****\nlocalhost                  : ok=7    changed=3    unreachable=0    \
-                   failed=0    skipped=1    rescued=0    ignored=0\n";
-        assert_eq!(changes_in(out), Some(3));
-        assert_eq!(changes_in("nothing here"), None);
-        let failed = "TASK [x] ***\nfatal: [localhost]: FAILED! => {\"changed\": false, \"msg\": \"No package matching 'x' is available\"}\n";
-        assert_eq!(
-            failure_in(failed).as_deref(),
-            Some("No package matching 'x' is available")
-        );
-        assert_eq!(
-            failure_in("fatal: [localhost]: something odd").as_deref(),
-            Some("fatal: [localhost]: something odd")
-        );
-    }
-
-    #[test]
     fn dates() {
         assert_eq!(rfc3339(UNIX_EPOCH), "1970-01-01T00:00:00Z");
         assert_eq!(
@@ -1072,6 +1085,7 @@ mod tests {
             step: 2,
             steps: 2,
             component: None,
+            download: None,
             restart_needed: false,
             message: None,
             results: Vec::new(),
@@ -1102,6 +1116,7 @@ mod tests {
             step: 2,
             steps: 5,
             component: Some("mosquitto".into()),
+            download: None,
             restart_needed: false,
             message: None,
             results: Vec::new(),
@@ -1121,6 +1136,48 @@ mod tests {
         }
         // A restart would make it untrue, and nothing writes the file at the start.
         assert!(!text.contains("restart"));
+    }
+
+    #[test]
+    fn an_apply_that_runs() {
+        let dir = crate::testdir::TestDir::new("running");
+        let paths = Paths::new(Some(dir.path().to_path_buf()));
+        let mut status = Status {
+            schema: 1,
+            run: "17".into(),
+            release: "1.4.0".into(),
+            state: ApplyState::Running,
+            step: 5,
+            steps: 6,
+            component: Some("node-red".into()),
+            download: None,
+            restart_needed: false,
+            message: None,
+            results: Vec::new(),
+        };
+        assert_eq!(status.words(), "running: step 5 of 6, node-red");
+        write_status(&paths, &status);
+        let text = std::fs::read_to_string(paths.platform_status()).unwrap();
+        assert!(!text.contains("download"), "no field without a download: {text}");
+        // Nothing was asked for, or something newer than what the status answers.
+        assert_eq!(running(&paths), None);
+        write_file(&paths.platform_pending(), "18\n", 0o644).unwrap();
+        assert_eq!(running(&paths), None);
+        write_file(&paths.platform_pending(), "17\n", 0o644).unwrap();
+        assert_eq!(running(&paths), Some(status.clone()));
+        status.download = Some(Download {
+            what: "Node-RED 5.0.12".into(),
+            minutes: 12,
+        });
+        write_status(&paths, &status);
+        assert_eq!(
+            running(&paths).unwrap().words(),
+            "running: step 5 of 6, node-red, downloading Node-RED 5.0.12 (12 min)"
+        );
+        // Between two tries nothing runs.
+        status.state = ApplyState::Partly;
+        write_status(&paths, &status);
+        assert_eq!(running(&paths), None);
     }
 
     #[test]

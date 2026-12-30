@@ -72,8 +72,10 @@ row, and turns the page as the button goes down, not when it comes up.
 
 ## Over the pages
 
-- **An apply that runs** (`fiber platform apply`) shows its progress: the component, a bar and
-  the step, until it ends.
+- **An apply that runs** (`fiber platform apply`) shows its progress: the component, a bar, the
+  step and the FIBER's address, until it ends. While the component downloads something, the step
+  makes room for "downloading" and how many minutes it has taken so far: on a slow connection that
+  can be long, and the FIBER does not hang.
 - **A pairing window** (from the menu, MQTT or `fiber radio pair`) shows "Pairing", the seconds
   left in big digits, and a word to put the node into pairing mode. Any press closes the window,
   and does nothing else.

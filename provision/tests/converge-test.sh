@@ -19,7 +19,8 @@
 #      nothing; only the expected ports listen; then the agent through Mosquitto against a
 #      simulated south bridge, with the board's commands, and its last will
 #      In between: an install of Node-RED and the dashboard that a power cut left half done is put
-#      right, and a node of the owner's stays (T84)
+#      right, and a node of the owner's stays; and Node-RED runs on while its next version
+#      downloads, also when that fails or is stopped (T84)
 #   9. ChirpStack: at no moment does its API answer to admin/admin; the seed's login works; Redis
 #      on loopback; the API key kept; the concentrator daemon and its udev rule there; a gateway
 #      made up here reaches it through the Gateway Bridge on UDP 1700; a second apply changes
@@ -301,9 +302,13 @@ wait_for 30 test "$(dashboard -u 'pi:a secret')" = 200 || fail "the dashboard do
 [ "$(dashboard)" = 401 ] || fail "the dashboard answers without the login: $(dashboard)"
 [ "$(dashboard -u pi:fiber)" = 401 ] || fail "the dashboard takes another password"
 # npm's downloads are not kept (217 MB on a FIBER, 2026-11-19).
-for cache in /var/lib/fiber/platform/npm-cache /var/lib/node-red/.fiber-npm-cache /var/lib/node-red/.npm /root/.npm; do
-    [ ! -e "$cache" ] || fail "npm's cache was left in $cache ($(du -sh "$cache" | cut -f 1))"
-done
+no_npm_rest() {
+    local rest
+    for rest in /var/lib/fiber/platform/{npm-cache,node-red-new} /var/lib/node-red/{.fiber-npm-cache,.fiber-dashboard,.npm} /root/.npm; do
+        [ ! -e "$rest" ] || fail "the install left $rest ($(du -sh "$rest" | cut -f 1))"
+    done
+}
+no_npm_rest
 
 say "8b. Apply again: nothing changes"
 fiber platform apply | tee /tmp/apply.out
@@ -337,9 +342,61 @@ files "$own" > /tmp/own.now
 diff /tmp/own.files /tmp/own.now > /tmp/diff.out ||
     fail "the dashboard or the owner's node was not put right: $(head -n 4 /tmp/diff.out)"
 [ ! -e /var/lib/fiber/platform/dashboard-installing ] || fail "the dashboard's install still counts as under way"
+no_npm_rest
 wait_for 60 curl -fs -o /dev/null http://127.0.0.1:1880/auth/login || fail "Node-RED does not answer after the repair"
 fiber platform apply | tee /tmp/apply.out
 grep -q '^node-red: up, nothing changed$' /tmp/apply.out || fail "the apply after the repair changed Node-RED"
+
+say "8b, update. Node-RED runs on while its next version downloads, also when that fails or is stopped"
+# As an update begins: the version in place is not the one wanted. First without the network.
+node_red_answers() { curl -fs -o /dev/null http://127.0.0.1:1880/auth/login; }
+node_red_pid() { systemctl show --property=MainPID --value nodered; }
+node_red_download="downloading Node-RED $(pinned node_red | sed 's/\./\\./g')"
+downloading() {
+    fiber platform status > /tmp/status.out || true
+    grep -qE "^Apply    running: step [0-9]+ of [0-9]+, node-red, $node_red_download( \([0-9]+ min\))?$" /tmp/status.out
+}
+echo 1.0.0 > "$modules/../fiber-installed"
+files "$modules/.." > /tmp/node-red.old
+pid=$(node_red_pid)
+default_route=$(ip route show default | head -n 1)
+ip link set eth0 down
+fiber platform apply > /tmp/apply.out 2>&1 &
+apply_pid=$!
+wait_for 60 downloading || fail "status does not show the download: $(cat /tmp/status.out)"
+grep -q '"what": "Node-RED ' /run/fiber/platform/status.json || fail "status.json does not have the download"
+code=0
+wait "$apply_pid" || code=$?
+[ "$code" -eq 20 ] || fail "an apply without the network ended with $code, not 20: $(cat /tmp/apply.out)"
+grep -qE "^node-red: $node_red_download$" /tmp/apply.out || fail "apply does not name the download: $(cat /tmp/apply.out)"
+grep -qE "^node-red: failed: $node_red_download: npm error code E" /tmp/apply.out ||
+    fail "the failure does not name the download: $(cat /tmp/apply.out)"
+! grep -q '"download"' /run/fiber/platform/status.json || fail "status.json still has a download"
+# Then with it: the service tries again by itself, and npm is stopped in the middle, as at its limit.
+ip link set eth0 up
+# shellcheck disable=SC2086 # the route is words for ip
+ip route replace $default_route
+wait_for 60 downloading || fail "the service did not try again: $(cat /tmp/status.out)"
+node_red_answers || fail "Node-RED does not answer while its next version downloads"
+# The container has no pkill. npm's title is `npm install node-red@5.0.12`.
+npm_pid=$(grep -lE '^npm install node-red@' /proc/[0-9]*/cmdline 2> /dev/null | cut -d / -f 3 | head -n 1)
+[ -n "$npm_pid" ] || fail "there is no npm to stop"
+kill -KILL "$npm_pid"
+stopped() {
+    fiber platform status > /tmp/status.out || true
+    grep -qE "^node-red .*failed, .*: $node_red_download: stopped before it was done$" /tmp/status.out
+}
+wait_for 30 stopped || fail "status does not say that the download was stopped: $(cat /tmp/status.out)"
+files "$modules/.." > /tmp/node-red.now
+diff /tmp/node-red.old /tmp/node-red.now > /tmp/diff.out || fail "a stopped download changed Node-RED: $(head -n 4 /tmp/diff.out)"
+[ "$(node_red_pid)" = "$pid" ] || fail "Node-RED was restarted before its next version was there"
+wait_for 300 test ! -e /var/lib/fiber/platform/pending || fail "the update did not end"
+expect 0 fiber platform status
+files "$modules/.." > /tmp/node-red.now
+diff /tmp/node-red.files /tmp/node-red.now > /tmp/diff.out || fail "Node-RED is not whole after its update: $(head -n 4 /tmp/diff.out)"
+[ "$(node_red_pid)" != "$pid" ] || fail "Node-RED was not restarted after its update"
+wait_for 60 node_red_answers || fail "Node-RED does not answer after its update"
+no_npm_rest
 
 say "8c. Only the expected ports listen: 1880 (Node-RED), 1883 (loopback), 1884 (with a login)"
 ports=$(listening | sed 's/.*://' | sort -un | grep -vx 8000 | tr '\n' ' ')

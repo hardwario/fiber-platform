@@ -20,7 +20,9 @@ Restart=on-failure
 RestartSec=10s
 RestartSteps=8
 RestartMaxDelaySec=30min
-TimeoutStartSec=2h
+# The last resort: a role's own long downloads end by themselves after 1 hour (Node-RED). The agent
+# shows an apply for as long (`APPLY_AT_MOST`).
+TimeoutStartSec=6h
 
 [Install]
 WantedBy=multi-user.target

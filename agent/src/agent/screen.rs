@@ -60,6 +60,17 @@ pub struct RadioFacts {
     pub paired: Option<(u32, u32)>,
 }
 
+/// The apply that runs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ApplyFacts {
+    pub component: String,
+    /// The step, from 1, and the number of steps.
+    pub step: usize,
+    pub steps: usize,
+    /// For how many full minutes it has been downloading something, while that takes long.
+    pub downloading: Option<u64>,
+}
+
 /// What the pages show, as the agent gathers it once a second.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
@@ -80,8 +91,7 @@ pub struct Facts {
     pub volts: Option<(f64, Option<f64>)>,
     /// Port, id and millidegrees of each probe.
     pub thermometers: Vec<(u8, String, Option<i32>)>,
-    /// The apply that runs: its component, its step and the number of steps.
-    pub apply: Option<(String, usize, usize)>,
+    pub apply: Option<ApplyFacts>,
     /// A client's message.
     pub message: Option<String>,
     /// For "About": the program, the south bridge's firmware, the TOWER revision.
@@ -453,23 +463,34 @@ fn draw_paired(node: u32, sas: u32) -> Picture {
     picture
 }
 
+/// An apply that runs: its component, the steps done of all of them as a bar, the step or how long
+/// a download takes, and the address, which nothing else shows meanwhile.
+fn draw_apply(apply: &ApplyFacts, address: Option<&str>) -> Picture {
+    let mut picture = Picture::new();
+    let mut canvas = picture.canvas();
+    title(&mut canvas, &icons::GEAR, "Applying", None);
+    canvas.text(1, 14, &apply.component, &MEDIUM);
+    canvas.rect(Rect::new(0, 32, 128, 9), Color::Black);
+    let done = apply.step.saturating_sub(1).min(apply.steps);
+    if apply.steps > 0 && done > 0 {
+        let width = (124 * done / apply.steps) as i32;
+        canvas.fill_rect(Rect::new(2, 34, width, 5), Color::Black);
+    }
+    let doing = match apply.downloading {
+        None => format!("step {} of {}", apply.step, apply.steps),
+        Some(0) => "downloading".to_owned(),
+        Some(minutes) => format!("downloading, {minutes} min"),
+    };
+    canvas.text(1, 43, &doing, &STYLE);
+    canvas.text(1, 56, address.unwrap_or("no address"), &SMALL);
+    picture
+}
+
 /// The picture: an apply that runs, else a node that paired, a pairing window, a client's message,
 /// else the view.
 pub fn draw(screen: &mut Screen, facts: &Facts) -> Picture {
-    if let Some((component, step, steps)) = &facts.apply {
-        let mut picture = Picture::new();
-        let mut canvas = picture.canvas();
-        title(&mut canvas, &icons::GEAR, "Applying", None);
-        canvas.text(1, 16, component, &MEDIUM);
-        // The progress bar: the steps done of all of them.
-        canvas.rect(Rect::new(0, 36, 128, 10), Color::Black);
-        let done = (*step).saturating_sub(1).min(*steps);
-        if *steps > 0 && done > 0 {
-            let width = (124 * done / *steps) as i32;
-            canvas.fill_rect(Rect::new(2, 38, width, 6), Color::Black);
-        }
-        canvas.text(1, 50, &format!("step {step} of {steps}"), &STYLE);
-        return picture;
+    if let Some(apply) = &facts.apply {
+        return draw_apply(apply, facts.addresses.first().map(String::as_str));
     }
     if let Some(radio) = &facts.radio {
         if let Some((node, sas)) = radio.paired {
@@ -678,8 +699,16 @@ mod tests {
             ..radio.clone()
         });
         same_as_stored("paired", &draw(&mut screen, &facts));
-        facts.apply = Some(("node-red".into(), 4, 6));
+        facts.apply = Some(ApplyFacts {
+            component: "node-red".into(),
+            step: 4,
+            steps: 6,
+            downloading: None,
+        });
         same_as_stored("applying", &draw(&mut screen, &facts));
+        facts.apply.as_mut().unwrap().downloading = Some(12);
+        facts.addresses.clear();
+        same_as_stored("applying-download", &draw(&mut screen, &facts));
         // The radio's page without the north bridge, and without a radio.
         facts.apply = None;
         facts.message = None;

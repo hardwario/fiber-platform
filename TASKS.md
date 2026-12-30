@@ -20,7 +20,7 @@ to tell that it is done. The facts it works with are in the documents: the board
 | Milestone | What | Tasks | Done when |
 |---|---|---|---|
 | M0 | Foundations and bench checks | T1 to T3, T74, T80, T82 | Both microcontrollers answer their bootloader from the CM4; CI is green (T1 done) |
-| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83, T84 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
+| M1 | Provisioning | T4 to T12, T51, T54, T55, T57, T60, T61, T64, T67, T69, T70, T71, T72, T73, T79, T81, T83, T84, T85 | A FIBER written with every box ticked comes up by itself; a second apply changes nothing |
 | M2 | The agent's core and the south bridge | T13 to T18, T66, T68, T75 | The agent flashes the south bridge on its own and shows the board on MQTT (its three lines held on a FIBER, 2026-11-21; T17 done 2026-12-16, the LTE modem's lines left to an LTE component) |
 | M3 | Thermometers | T19 | A DS18B20 shows up on MQTT and in a Node-RED flow |
 | M4 | The front panel | T20, T21 | The LCD shows the name and the address; the buttons move through the pages (held on a FIBER, 2026-11-19) |
@@ -1152,10 +1152,27 @@ build `1.3.0-bench.3` and its image are made (`target/t81/bench3/`), and that im
 On the FIBER the update from 1.2.1 to `bench.3` was cut off while the dashboard installed: 245 files empty
 and 263 missing or wrong after it; the apply went on by itself, and all 8,090 files were as before, a node
 of the owner's too (`left.sh` and `whole.sh` in `target/t81/session/`, what they said in `23-` and `24-`).
-The FIBER is tidied and runs `bench.3`. The converge test (12 min 19 s) and `just check` passed with it; two
+The FIBER is tidied (since the release it runs the published 1.3.0). The converge test (12 min 19 s) and `just check` passed with it; two
 runs of the converge test before that failed at the new case, as they ran the release in `dist/` from before
 the change (`just --no-deps check-converge` does not make it again), so the test finds the gap the first
-form left. Committed on 2026-12-30 for 1.3.0. The two steps still open come in a later release.
+form left. Committed on 2026-12-30 (`42741a4`), out with 1.3.0. The maintainer
+the same day, after the release: the two steps still open come now, before FIBER Setup names a release; they go
+out with the next version. Found first, in a container with a throttled registry (`target/t84/`): npm takes
+the old version away before it downloads the new one; on SIGTERM it does not end within 60 s, as it waits for
+its downloads; killed, it leaves Node-RED without its command. So a time limit alone would do harm. The plan:
+everything is downloaded and unpacked beside the version in use, and swapped only when it is whole; the limit
+is on that. A killed
+download goes on at the next try from npm's cache (tried: 197 packages in the first 40 s, 282 after the
+second try). Written: the documents, the program (`agent/src/platform/ansible.rs` reads
+Ansible's output as it comes; the display's page *Applying*, `status`, `apply`), the role. `just check`, an
+image from the bench build and its first start passed. On the FIBER with bench builds from this Mac
+(`target/t84/releases/`; the FIBER's internet held back with `slow.sh` in `target/t81/session/`, off again): the
+steps below. It runs `1.3.1-bench.2` now, tidied; 6 of 6 clicks came from each node after it. Two mistakes the
+tests found, put right: a command killed at its limit ends with -9 for Ansible, not 137; and the daemon's
+archive, there already, was called a download because its check took over 2 s. The converge test with
+the new cases passed. The maintainer the same day: commit and
+push, and the release is 1.3.1 (T85); it does not wait for a look at the display. Nobody has looked at the page
+on the FIBER's display yet, only at its picture in the tests: that is all that is left here.
 
 Found in T81's session on 2026-12-29. 1.3.0 is the first release that moves Node-RED on a FIBER in use, so
 the first where this can happen after the first start.
@@ -1191,12 +1208,38 @@ the first where this can happen after the first start.
       program compared with its archive; both in the converge test (2026-12-30)
 - [x] On a FIBER: the update from 1.2.1 cut off while the dashboard installs, put right by the next apply
       (2026-12-30, `1.3.0-bench.3`)
-- [ ] npm limited in time, so that an apply ends and says which download failed, and tries again
-- [ ] The display and `fiber platform status` while a component downloads: that it does, and since when;
-      written in `docs/front-panel.md` and `docs/cli.md` first
+- [x] Node-RED and the dashboard downloaded beside the version in use, which runs on meanwhile; that download
+      limited in time, so that an apply ends, says which download failed, and tries again with what it has
+      (2026-12-30). On the FIBER at 1 Mbit/s: Node-RED 9 min 30 s, the dashboard after it, the whole apply
+      20 min 20 s, and Node-RED did not answer for the 3 s of its restart only (asked every second, 1,112
+      answers). At 4 Mbit/s with the limit cut from 1 hour to 90 s: `stopped after 1 min, before it was
+      done`, Node-RED untouched; the service's next try had Node-RED in 38 s from the cache and ended `ok`
+- [x] The display and `fiber platform status` while a component downloads: that it does, and since when;
+      written in `docs/front-panel.md` and `docs/cli.md` first (2026-12-30; on the FIBER `status` and `apply`
+      named each download, and the minutes went up)
+- [x] The converge test with the new cases: no network, npm stopped in the middle, the next try (2026-12-30;
+      all of it passed)
+- [ ] The page *Applying* looked at on the FIBER's display during a download
 
 - Done when: an update cut at any moment is put right by the next apply, and a person at the FIBER sees
   that it waits for a download.
+
+
+### T85. Release 1.3.1: updates on a slow connection (M1)
+
+State (2026-12-30): started at the maintainer's word. New since `v1.3.0`: T84's second part. The base is the
+newest Raspberry Pi OS Lite (2026-12-24, looked up the same day), so it does not move.
+
+- [x] The version number: 1.3.1 (the maintainer, 2026-12-30)
+- [ ] T84's second part committed and pushed; CI green on it
+- [ ] The version commit: 1.3.1 in `agent/Cargo.toml` and the lock file, the docs' examples; CI green on it
+- [ ] The dry run of the release workflow on it, green
+- [ ] The tag `v1.3.1`; the release published, its files and attestations checked
+- [ ] The bench FIBER, which runs `1.3.1-bench.2`, updated to the published release from GitHub
+- [ ] For FIBER Setup: the version, `SHA256SUMS`, the image's packed and unpacked size, the sha256 of the
+      unpacked image, whether `provision/components.yaml` changed, any new system accounts
+
+- Done when: the release is published and checked, and the maintainer has what FIBER Setup needs.
 
 ### T32. A ready-made image (M7)
 

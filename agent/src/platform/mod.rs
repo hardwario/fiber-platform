@@ -2,6 +2,7 @@
 //!
 //! The commands are written down in `docs/cli.md`.
 
+mod ansible;
 pub mod apply;
 pub mod catalog;
 mod edit;
@@ -141,28 +142,23 @@ pub fn list_text(catalog: &Catalog, platform: &Platform) -> String {
 }
 
 /// What `fiber platform status` prints, and whether everything that is on or off has been
-/// brought there.
+/// brought there. `apply` is where the apply that was asked for stands; none when there is none.
 pub fn status_text(
     catalog: &Catalog,
     platform: &Platform,
     results: &Results,
     release: Option<&Release>,
-    pending: bool,
+    apply: Option<&str>,
 ) -> (String, bool) {
-    let mut done = !pending;
+    let mut done = apply.is_none();
     let mut out = String::new();
     let release = match release {
         Some(r) => format!("{}, in {}", r.version, r.dir.display()),
         None => "none: this fiber program is not inside a release".to_owned(),
     };
-    let apply = if pending {
-        "waiting: an apply was asked for and has not finished"
-    } else {
-        "nothing waiting"
-    };
     out.push_str(&table(&[
         vec!["Release".into(), release],
-        vec!["Apply".into(), apply.into()],
+        vec!["Apply".into(), apply.unwrap_or("nothing waiting").into()],
     ]));
     out.push('\n');
 
@@ -330,8 +326,13 @@ pub fn status(paths: &Paths) -> Result<ExitCode> {
     let platform = Platform::read(&paths.platform_file(), &catalog)?;
     let results = Results::read(&paths.platform_results())?;
     let release = Release::of_this_program();
-    let pending = paths.platform_pending().exists();
-    let (text, done) = status_text(&catalog, &platform, &results, release.as_ref(), pending);
+    let apply = paths.platform_pending().exists().then(|| {
+        apply::running(paths).map_or_else(
+            || "waiting: an apply was asked for and has not finished".to_owned(),
+            |status| status.words(),
+        )
+    });
+    let (text, done) = status_text(&catalog, &platform, &results, release.as_ref(), apply.as_deref());
     print!("{text}");
     Ok(if done {
         ExitCode::SUCCESS
@@ -613,7 +614,7 @@ chirpstack  off            mosquitto        ChirpStack
             dir: "/opt/fiber/releases/1.2.0".into(),
             version: "1.2.0".into(),
         };
-        let (text, done) = status_text(&catalog, &p, &results, Some(&release), false);
+        let (text, done) = status_text(&catalog, &p, &results, Some(&release), None);
         let expected = "\
 Release  1.2.0, in /opt/fiber/releases/1.2.0
 Apply    nothing waiting
@@ -643,9 +644,20 @@ chirpstack  left alone     -
         results
             .components
             .insert("chirpstack".into(), result(Wanted::Off, Outcome::Ok, None));
-        assert!(status_text(&catalog, &p, &results, None, false).1);
-        // Not while an apply is waiting.
-        assert!(!status_text(&catalog, &p, &results, None, true).1);
+        assert!(status_text(&catalog, &p, &results, None, None).1);
+        // Not while an apply runs or waits.
+        let (text, done) = status_text(
+            &catalog,
+            &p,
+            &results,
+            None,
+            Some("running: step 2 of 3, mosquitto"),
+        );
+        assert!(!done);
+        assert!(
+            text.contains("\nApply    running: step 2 of 3, mosquitto\n"),
+            "{text}"
+        );
     }
 
     #[test]

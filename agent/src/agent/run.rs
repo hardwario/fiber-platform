@@ -42,7 +42,7 @@ pub const NO_FIRMWARE_AFTER: Duration = Duration::from_secs(10);
 pub const OTHER_SCHEMA_FRAMES: u32 = 3;
 
 /// The longest an apply runs (`TimeoutStartSec=` of `fiber-platform-apply.service`).
-const APPLY_AT_MOST: Duration = Duration::from_secs(2 * 3600);
+const APPLY_AT_MOST: Duration = Duration::from_secs(6 * 3600);
 
 /// A probe's topic is sent at least this often.
 pub const THERMOMETER_EVERY: Duration = Duration::from_secs(60);
@@ -430,7 +430,7 @@ impl<B: Bus> Agent<B> {
                     .map(|(name, r)| (name, format!("{:?}", r.result).to_lowercase()))
                     .collect();
             }
-            // An apply that was killed leaves `running` behind; the unit gives one 2 hours at most.
+            // An apply that was killed leaves `running` behind; the unit gives one 6 hours at most.
             let fresh = std::fs::metadata(&sources.status)
                 .and_then(|m| m.modified())
                 .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < APPLY_AT_MOST));
@@ -438,7 +438,12 @@ impl<B: Bus> Agent<B> {
                 && status.state == crate::platform::apply::ApplyState::Running
                 && fresh
             {
-                facts.apply = Some((status.component.unwrap_or_default(), status.step, status.steps));
+                facts.apply = Some(screen::ApplyFacts {
+                    component: status.component.unwrap_or_default(),
+                    step: status.step,
+                    steps: status.steps,
+                    downloading: status.download.map(|d| d.minutes),
+                });
             }
         }
         facts
